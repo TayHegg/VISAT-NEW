@@ -5415,6 +5415,11 @@ function arrJoin(v){ return Array.isArray(v) ? v.join('; ') : (v||''); }
 const SIM_NAO_IGN = [['1','Sim'],['2','Não'],['9','Ignorado']];
 const CAT_OPTIONS = [['1','Sim'],['2','Não'],['3','Não se aplica'],['9','Ignorado']];
 const REGIME_TRAT_OPTIONS = [['1','Hospitalar'],['2','Ambulatorial'],['3','Ambos'],['9','Ignorado']];
+const DERM_EVOLUCAO_OPTIONS = [['1','Cura'],['2','Cura não confirmada'],['3','Incapacidade Temporária'],['4','Incapacidade Permanente Parcial'],['5','Incapacidade Permanente Total'],['6','Óbito por doença relacionada ao trabalho'],['7','Óbito por Outra Causa'],['8','Outro'],['9','Ignorado']];
+const INTOX_EVOLUCAO_OPTIONS = [['1','Cura sem sequela'],['2','Cura com sequela'],['3','Óbito por intoxicação exógena'],['4','Óbito por outra causa'],['5','Perda de seguimento'],['9','Ignorado']];
+const DERM_CONDUTA_OPTIONS = ['Afastamento do agente de risco com mudança de função e/ou posto de trabalho','Adoção de mudança na organização do trabalho','Adoção de proteção coletiva','Adoção de proteção individual','Afastamento do local de trabalho','Nenhum','Outros'];
+const INTOX_GRUPO_AGENTES = [['1','Agrotóxico de uso agrícola'],['2','Agrotóxico de uso doméstico'],['3','Medicamento'],['4','Droga de abuso'],['5','Cosmético/Higiene pessoal'],['6','Produto químico de uso industrial'],['7','Metal'],['8','Planta'],['9','Alimento e bebida'],['10','Outro'],['99','Ignorado']];
+const INTOX_SIM_NAO_IGN = [['1','Sim'],['2','Não'],['9','Ignorado']];
 const REGIME_TRAT_LD_OPTIONS = [['1','Hospitalar'],['2','Ambulatorial']];
 const EVOLUCAO_DOENCA_OPTIONS = [['1','Cura'],['2','Cura não confirmada'],['3','Incapacidade Temporária'],['4','Incapacidade Permanente Parcial'],['5','Incapacidade Permanente Total'],['6','Óbito por doença relacionada ao trabalho'],['7','Óbito por Outra Causa'],['8','Outro'],['9','Ignorado']];
 
