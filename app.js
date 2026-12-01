@@ -5418,7 +5418,7 @@ const REGIME_TRAT_OPTIONS = [['1','Hospitalar'],['2','Ambulatorial'],['3','Ambos
 const DERM_EVOLUCAO_OPTIONS = [['1','Cura'],['2','Cura não confirmada'],['3','Incapacidade Temporária'],['4','Incapacidade Permanente Parcial'],['5','Incapacidade Permanente Total'],['6','Óbito por doença relacionada ao trabalho'],['7','Óbito por Outra Causa'],['8','Outro'],['9','Ignorado']];
 const INTOX_EVOLUCAO_OPTIONS = [['1','Cura sem sequela'],['2','Cura com sequela'],['3','Óbito por intoxicação exógena'],['4','Óbito por outra causa'],['5','Perda de seguimento'],['9','Ignorado']];
 const DERM_CONDUTA_OPTIONS = ['Afastamento do agente de risco com mudança de função e/ou posto de trabalho','Adoção de mudança na organização do trabalho','Adoção de proteção coletiva','Adoção de proteção individual','Afastamento do local de trabalho','Nenhum','Outros'];
-const INTOX_GRUPO_AGENTES = [['1','Agrotóxico de uso agrícola'],['2','Agrotóxico de uso doméstico'],['3','Medicamento'],['4','Droga de abuso'],['5','Cosmético/Higiene pessoal'],['6','Produto químico de uso industrial'],['7','Metal'],['8','Planta'],['9','Alimento e bebida'],['10','Outro'],['99','Ignorado']];
+const INTOX_GRUPO_AGENTES = [['01','Agrotóxico/uso agrícola'],['02','Agrotóxico/uso doméstico'],['03','Agrotóxico/uso saúde pública'],['04','Raticida'],['05','Raticida'],['06','Produto veterinário'],['07','Produto de uso domiciliar'],['08','Cosmético/higiene pessoal'],['09','Produto químico de uso industrial'],['10','Metal'],['11','Drogas de abuso'],['12','Planta tóxica'],['13','Alimento e bebida'],['14','Outro'],['99','Ignorado']];
 const INTOX_SIM_NAO_IGN = [['1','Sim'],['2','Não'],['9','Ignorado']];
 const DERM_AGRAVOS_ASSOCIADOS = ['Hipertensão Arterial','Diabetes Mellitus','Hanseníase','Transtorno Mental','Tuberculose','Asma','Outros'];
 const DERM_AGENTES_CAUSADORES = [['01','Cimento'],['02','Borracha'],['03','Plástico'],['04','Produtos Orgânicos'],['05','Graxas'],['06','Óleo de Corte'],['07','Resinas'],['08','Níquel'],['09','Cosméticos'],['10','Madeiras'],['11','Cromo'],['12','Outros'],['99','Ignorado']];
@@ -7155,38 +7155,45 @@ function renderPage2Intoxicacao(){
   return `<div class="panel">
     <div class="form-section"><div class="sec-title">Intoxicação Exógena — Local e Agente</div><div class="field-grid">
       ${field({label:'CID-10 do Agravo',key:'intox_cid10',readOnly:true})}
-      ${field({num:45,label:'Local de Ocorrência',key:'intox_localOcorrencia',type:'select',options:[['1','Residência'],['2','Ambiente de trabalho'],['3','Trajeto'],['4','Serviços de saúde'],['5','Escola'],['6','Ambiente externo'],['7','Outro'],['9','Ignorado']]})}
-      ${field({label:'Nome do Local de Ocorrência',key:'intox_nomeLocalOcorrencia',span:'span2'})}
-      ${field({num:46,label:'Grupo do Agente Tóxico',key:'intox_grupoAgente',type:'select',required:true,options:INTOX_GRUPO_AGENTES,span:'span2'})}
-      ${field({num:47,label:'Agente Tóxico 1 — Nome comercial/popular',key:'intox_agente1Nome',span:'span2'})}
-      ${field({num:48,label:'Agente Tóxico 1 — Princípio ativo',key:'intox_agente1Principio',span:'span2'})}
-      ${field({num:49,label:'Agente Tóxico 2 — Nome comercial/popular',key:'intox_agente2Nome',span:'span2'})}
-      ${field({num:50,label:'Agente Tóxico 2 — Princípio ativo',key:'intox_agente2Principio',span:'span2'})}
-      ${field({num:51,label:'Agente Tóxico 3 — Nome comercial/popular',key:'intox_agente3Nome',span:'span2'})}
-      ${field({num:52,label:'Agente Tóxico 3 — Princípio ativo',key:'intox_agente3Principio',span:'span2'})}
+      ${field({num:49,label:'Grupo do Agente Tóxico / Classificação Geral',key:'intox_grupoAgente',type:'select',required:true,options:INTOX_GRUPO_AGENTES,span:'span2'})}
+      ${field({num:50,label:'Agente Tóxico 1 — Nome Comercial/Popular',key:'intox_agente1Nome',span:'span2'})}
+      ${field({label:'Agente Tóxico 1 — Princípio Ativo',key:'intox_agente1Principio',span:'span2'})}
+      ${field({label:'Agente Tóxico 2 — Nome Comercial/Popular',key:'intox_agente2Nome',span:'span2'})}
+      ${field({label:'Agente Tóxico 2 — Princípio Ativo',key:'intox_agente2Principio',span:'span2'})}
+      ${field({label:'Agente Tóxico 3 — Nome Comercial/Popular',key:'intox_agente3Nome',span:'span2'})}
+      ${field({label:'Agente Tóxico 3 — Princípio Ativo',key:'intox_agente3Principio',span:'span2'})}
     </div></div>
     <div class="form-section"><div class="sec-title">Exposição</div><div class="field-grid">
-      ${field({num:53,label:'Finalidade do Agrotóxico',key:'intox_finalidadeAgrotoxico',type:'select',options:[['1','Uso habitual'],['2','Uso doméstico'],['3','Uso agrícola'],['4','Uso veterinário'],['5','Uso em saúde pública'],['6','Outro'],['9','Ignorado']]})}
-      ${field({label:'Cultura/Lavoura',key:'intox_culturaLavoura',span:'span2'})}
-      ${field({num:54,label:'Atividade na Exposição',key:'intox_atividadeExposicao',type:'select',options:[['1','Aplicação'],['2','Armazenamento'],['3','Transporte'],['4','Produção'],['5','Colheita'],['6','Outra'],['9','Ignorado']]})}
-      ${field({label:'Outra Atividade',key:'intox_atividadeOutra',span:'span2'})}
-      ${checkboxGroup({num:55,label:'Via(s) de Exposição',key:'intox_viasExposicao',options:['Digestiva','Cutânea','Respiratória','Ocular','Parenteral','Outra','Ignorado']})}
+      ${field({num:51,label:'Se Agrotóxico, qual a finalidade da utilização?',key:'intox_finalidadeAgrotoxico',type:'select',options:[['1','Inseticida'],['2','Herbicida'],['3','Carrapaticida'],['4','Raticida'],['5','Fungicida'],['6','Preservante para madeira'],['7','Outro'],['8','Não se aplica'],['9','Ignorado']],span:'span2'})}
+      ${field({num:52,label:'Se Agrotóxico, quais as atividades exercidas na exposição atual?',key:'intox_atividadeExposicao',type:'select',options:[['01','Diluição'],['02','Pulverização'],['03','Tratamento de sementes'],['04','Armazenamento'],['05','Colheita'],['06','Transporte'],['07','Desinsetização'],['08','Produção/formulação'],['09','Outros'],['10','Não se aplica'],['99','Ignorado']],span:'span2'})}
+      ${field({num:53,label:'Se agrotóxico de uso agrícola, qual a cultura/lavoura?',key:'intox_culturaLavoura',span:'span2'})}
+      ${checkboxGroup({num:54,label:'Via de exposição/contaminação',key:'intox_viasExposicao',options:['Digestiva','Cutânea','Respiratória','Ocular','Parenteral','Vaginal','Transplacentária','Outra','Ignorado']})}
       ${field({label:'Outra Via de Exposição',key:'intox_viaOutra',span:'span2'})}
-      ${field({num:56,label:'Circunstância da Exposição',key:'intox_circunstancia',type:'select',required:true,span:'span2',options:[['1','Uso habitual'],['2','Acidental'],['3','Ambiental'],['4','Tentativa de suicídio'],['5','Tentativa de aborto'],['6','Violência/homicídio'],['7','Uso terapêutico'],['8','Prescrição médica inadequada'],['9','Erro de administração'],['10','Automedicação'],['11','Abuso'],['12','Ingestão de alimento/bebida'],['13','Outra'],['99','Ignorado']]})}
+      ${field({num:55,label:'Circunstância da exposição/contaminação',key:'intox_circunstancia',type:'select',required:true,span:'span2',options:[['01','Uso Habitual'],['02','Acidental'],['03','Ambiental'],['04','Uso terapêutico'],['05','Prescrição médica inadequada'],['06','Erro de administração'],['07','Automedicação'],['08','Abuso'],['09','Ingestão de alimento ou bebida'],['10','Tentativa de suicídio'],['11','Tentativa de aborto'],['12','Violência/homicídio'],['13','Outra'],['99','Ignorado']]})}
       ${field({label:'Outra Circunstância',key:'intox_circunstanciaOutra',span:'span2'})}
-      ${field({num:57,label:'Relação com o Trabalho',key:'intox_relacaoTrabalho',type:'select',required:true,options:[['1','Sim'],['2','Não'],['3','Não se aplica'],['9','Ignorado']]})}
-      ${field({num:58,label:'Tipo de Exposição',key:'intox_tipoExposicao',type:'select',options:[['1','Aguda — única'],['2','Aguda — repetida'],['3','Crônica'],['4','Aguda sobre crônica'],['9','Ignorado']]})}
+      ${field({num:56,label:'A exposição/contaminação foi decorrente do trabalho/ocupação?',key:'intox_relacaoTrabalho',type:'select',required:true,options:[['1','Sim'],['2','Não'],['9','Ignorado']]})}
+      ${field({num:57,label:'Tipo de Exposição',key:'intox_tipoExposicao',type:'select',options:[['1','Aguda — única'],['2','Aguda — repetida'],['3','Crônica'],['4','Aguda sobre crônica'],['9','Ignorado']]})}
     </div></div>
     <div class="form-section"><div class="sec-title">Atendimento e Hospitalização</div><div class="field-grid">
-      ${field({num:59,label:'Tempo entre a Exposição e o Atendimento',key:'intox_tempoAteAtendimento'})}
-      ${field({num:60,label:'Tipo de Atendimento',key:'intox_tipoAtendimento',type:'select',options:[['1','Hospitalar'],['2','Ambulatorial'],['3','Em unidade de referência'],['9','Ignorado']]})}
-      ${field({num:61,label:'Houve Hospitalização?',key:'intox_houveHospitalizacao',type:'select',options:INTOX_SIM_NAO_IGN})}
-      ${field({label:'Data da Internação',key:'intox_dataInternacao',type:'date'})}
-      ${field({label:'UF da Internação',key:'intox_ufInternacao'})}
-      ${field({label:'Município da Internação',key:'intox_municipioInternacao',span:'span2'})}
-      ${field({label:'Unidade de Internação',key:'intox_unidadeInternacao',span:'span2'})}
+      ${field({num:58,label:'Tempo Decorrido entre a Exposição e o Atendimento',key:'intox_tempoAteAtendimento',hint:'Informe o valor e a unidade: 1-Hora, 2-Dia, 3-Mês, 4-Ano ou 9-Ignorado'})}
+      ${field({num:59,label:'Tipo de Atendimento',key:'intox_tipoAtendimento',type:'select',options:[['1','Hospitalar'],['2','Ambulatorial'],['3','Domiciliar'],['4','Nenhum'],['9','Ignorado']]})}
+      ${field({num:60,label:'Houve Hospitalização?',key:'intox_houveHospitalizacao',type:'select',options:INTOX_SIM_NAO_IGN})}
+      ${field({num:61,label:'Data da Internação',key:'intox_dataInternacao',type:'date'})}
+      ${field({num:62,label:'UF da Internação',key:'intox_ufInternacao'})}
+      ${field({num:63,label:'Município de Hospitalização',key:'intox_municipioInternacao',span:'span2'})}
+      ${field({label:'Código (IBGE)',key:'intox_codigoMunicipioInternacao'})}
+      ${field({num:64,label:'Unidade de Saúde',key:'intox_unidadeInternacao',span:'span2'})}
+      ${field({label:'Código da Unidade',key:'intox_codigoUnidadeInternacao'})}
     </div></div>
-    ${renderConclusaoBlockPrefix('intox_', [['1','Intoxicação confirmada'],['2','Só exposição'],['3','Reação adversa'],['4','Síndrome de abstinência'],['5','Outro diagnóstico'],['9','Ignorado']], 'Classificação Final')}
+    <div class="form-section"><div class="sec-title">Conclusão</div><div class="field-grid">
+      ${field({num:65,label:'Classificação Final',key:'intox_classificacaoFinal',type:'select',required:true,span:'span2',options:[['1','Intoxicação confirmada'],['2','Só Exposição'],['3','Reação Adversa'],['4','Outro Diagnóstico'],['5','Síndrome de abstinência'],['9','Ignorado']]})}
+      ${autocompleteField({num:66,label:'Se intoxicação confirmada, qual o diagnóstico — CID-10',key:'intox_diagnosticoCID10',db:'cid',hint:'CID padrão do agravo: T65.9'})}
+      ${field({num:67,label:'Critério de Confirmação',key:'intox_criterioConfirmacao',type:'select',options:[['1','Laboratorial'],['2','Clínico-epidemiológico'],['3','Clínico'],['9','Ignorado']]})}
+      ${field({num:68,label:'Evolução do Caso',key:'intox_evolucaoCaso',type:'select',required:true,span:'span2',options:INTOX_EVOLUCAO_OPTIONS})}
+      ${field({num:69,label:'Se Óbito, Data do Óbito',key:'intox_dataObito',type:'date'})}
+      ${field({num:70,label:'Comunicação de Acidente de Trabalho — CAT',key:'intox_foiEmitidaCAT',type:'select',options:CAT_OPTIONS})}
+      ${field({num:71,label:'Data do Encerramento',key:'intox_dataEncerramento',type:'date'})}
+    </div></div>
     ${renderInvestigadorBlockPrefix('intox_')}
   </div>`;
 }
