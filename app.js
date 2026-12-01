@@ -5420,6 +5420,10 @@ const INTOX_EVOLUCAO_OPTIONS = [['1','Cura sem sequela'],['2','Cura com sequela'
 const DERM_CONDUTA_OPTIONS = ['Afastamento do agente de risco com mudança de função e/ou posto de trabalho','Adoção de mudança na organização do trabalho','Adoção de proteção coletiva','Adoção de proteção individual','Afastamento do local de trabalho','Nenhum','Outros'];
 const INTOX_GRUPO_AGENTES = [['1','Agrotóxico de uso agrícola'],['2','Agrotóxico de uso doméstico'],['3','Medicamento'],['4','Droga de abuso'],['5','Cosmético/Higiene pessoal'],['6','Produto químico de uso industrial'],['7','Metal'],['8','Planta'],['9','Alimento e bebida'],['10','Outro'],['99','Ignorado']];
 const INTOX_SIM_NAO_IGN = [['1','Sim'],['2','Não'],['9','Ignorado']];
+const DERM_AGRAVOS_ASSOCIADOS = ['Hipertensão Arterial','Diabetes Mellitus','Hanseníase','Transtorno Mental','Tuberculose','Asma','Outros'];
+const DERM_AGENTES_CAUSADORES = [['01','Cimento'],['02','Borracha'],['03','Plástico'],['04','Produtos Orgânicos'],['05','Graxas'],['06','Óleo de Corte'],['07','Resinas'],['08','Níquel'],['09','Cosméticos'],['10','Madeiras'],['11','Cromo'],['12','Outros'],['99','Ignorado']];
+const DERM_LOCALIZACOES = [['01','Mão'],['02','Membro superior'],['03','Cabeça'],['04','Pescoço'],['05','Tórax'],['06','Abdome'],['07','Membro inferior'],['08','Pé'],['09','Todo o corpo'],['10','Outro'],['99','Ignorado']];
+const DERM_TESTE_EPICUTANEO = [['1','Sim'],['2','Não'],['9','Ignorado']];
 const REGIME_TRAT_LD_OPTIONS = [['1','Hospitalar'],['2','Ambulatorial']];
 const EVOLUCAO_DOENCA_OPTIONS = [['1','Cura'],['2','Cura não confirmada'],['3','Incapacidade Temporária'],['4','Incapacidade Permanente Parcial'],['5','Incapacidade Permanente Total'],['6','Óbito por doença relacionada ao trabalho'],['7','Óbito por Outra Causa'],['8','Outro'],['9','Ignorado']];
 
@@ -7123,25 +7127,22 @@ function renderPage2(type){
 function renderPage2Dermatose(){
   formData.derm_cid10 = 'L98.9';
   return `<div class="panel">
-    <div class="form-section"><div class="sec-title">Dermatose Ocupacional — Dados da Investigação</div><div class="field-grid">
-      ${field({label:'CID-10 do Agravo',key:'derm_cid10',readOnly:true})}
-      ${field({num:45,label:'Tempo de Exposição ao Agente de Risco',key:'derm_tempoExposicao'})}
-      ${field({num:46,label:'Regime de Tratamento',key:'derm_regimeTratamento',type:'select',options:REGIME_TRAT_OPTIONS})}
-      ${field({num:47,label:'Empregador é Empresa Terceirizada?',key:'derm_empregadorTerceirizado',type:'select',options:CAT_OPTIONS})}
-      ${checkboxGroup({num:48,label:'Agravos Associados',key:'derm_agravosAssociados',options:['Hipertensão Arterial','Diabetes Mellitus','Transtorno Mental','Tuberculose','Hanseníase','Asma','Outros']})}
-      ${field({label:'Outros Agravos Associados',key:'derm_agravosAssociadosOutro',span:'span2'})}
+    <div class="form-section"><div class="sec-title">Dermatose Ocupacional — Agravos Associados</div><div class="field-grid">
+      ${checkboxGroup({num:46,label:'Agravos Associados',key:'derm_agravosAssociados',options:DERM_AGRAVOS_ASSOCIADOS})}
+      ${field({num:47,label:'Tempo de Exposição ao Agente de Risco',key:'derm_tempoExposicao',hint:'Informe o valor e a unidade: 1-Hora, 2-Dia, 3-Mês ou 4-Ano'})}
+      ${field({num:48,label:'Regime de Tratamento',key:'derm_regimeTratamento',type:'select',options:[['1','Hospitalar'],['2','Ambulatorial']]})}
     </div></div>
-    <div class="form-section"><div class="sec-title">Exposição e Diagnóstico</div><div class="field-grid">
-      ${field({num:49,label:'Agente Causador',key:'derm_agenteCausador',required:true,span:'span2'})}
-      ${field({num:50,label:'Localização da Lesão',key:'derm_localizacaoLesao',required:true,span:'span2'})}
-      ${field({num:51,label:'Teste Epicutâneo',key:'derm_testeEpicutaneo',type:'select',options:[['1','Positivo'],['2','Negativo'],['3','Não realizado'],['9','Ignorado']]})}
-      ${autocompleteField({num:52,label:'Diagnóstico Específico (CID-10)',key:'derm_diagnosticoCID10',db:'cid',hint:'CID padrão da ficha: L98.9'})}
+    <div class="form-section"><div class="sec-title">Dermatoses Ocupacionais</div><div class="field-grid">
+      ${field({num:49,label:'Principal Agente Causador da Dermatose',key:'derm_agenteCausador',type:'select',required:true,options:DERM_AGENTES_CAUSADORES,span:'span2'})}
+      ${field({num:50,label:'Localização da lesão (parte do corpo atingida)',key:'derm_localizacaoLesao',type:'select',required:true,options:DERM_LOCALIZACOES,span:'span2'})}
+      ${field({num:51,label:'Teste epicutâneo positivo',key:'derm_testeEpicutaneo',type:'select',options:DERM_TESTE_EPICUTANEO})}
+      ${autocompleteField({num:52,label:'Diagnóstico Específico — CID-10',key:'derm_diagnosticoCID10',db:'cid',hint:'CID padrão do agravo: L98.9'})}
     </div></div>
     <div class="form-section"><div class="sec-title">Afastamento e Conduta</div><div class="field-grid">
-      ${field({num:53,label:'Houve Afastamento do Trabalho para Tratamento?',key:'derm_houveAfastamento',type:'select',options:SIM_NAO_IGN})}
-      ${field({num:54,label:'Tempo de Afastamento do Trabalho',key:'derm_tempoAfastamento'})}
+      ${field({num:53,label:'Houve afastamento do trabalho para tratamento?',key:'derm_houveAfastamento',type:'select',options:SIM_NAO_IGN})}
+      ${field({num:54,label:'Tempo de Afastamento do Trabalho para Tratamento',key:'derm_tempoAfastamento',hint:'Informe o valor e a unidade: 1-Hora, 2-Dia, 3-Mês ou 4-Ano'})}
       ${field({num:55,label:'Com Afastamento do Trabalho',key:'derm_evolucaoAfastamento',type:'select',options:[['1','Melhora'],['2','Piora'],['9','Ignorado']]})}
-      ${field({num:56,label:'Há ou Houve Outros Trabalhadores com a Mesma Doença?',key:'derm_outrosTrabalhadores',type:'select',span:'span2',options:SIM_NAO_IGN})}
+      ${field({num:56,label:'Há ou Houve Outros Trabalhadores com a mesma Doença no Local de Trabalho?',key:'derm_outrosTrabalhadores',type:'select',options:SIM_NAO_IGN,span:'span2'})}
       ${checkboxGroup({num:57,label:'Conduta Geral',key:'derm_condutaGeral',options:DERM_CONDUTA_OPTIONS})}
       ${field({label:'Outra Conduta',key:'derm_condutaOutra',span:'span2'})}
     </div></div>
