@@ -6,6 +6,8 @@ const AGRAVOS = {
   biologico: {label:"Exposição a Material Biológico", cid:"Z20.9", implemented:true},
   mental: {label:"Transtorno Mental Relacionado ao Trabalho", cid:"F99", implemented:true},
   lerdort: {label:"LER/DORT", cid:"Z57.9", implemented:true},
+  dermatose: {label:"Dermatose Ocupacional", cid:"L98.9", implemented:true},
+  intoxicacao: {label:"Intoxicação Exógena", cid:"T65.9", implemented:true},
 };
 
 const STATUS_OPTIONS = [
@@ -3875,6 +3877,8 @@ const REQUIRED_GRAVE = ['dataAcidente','municipioOcorrencia','ufOcorrencia','tip
 const REQUIRED_LERDORT = ['dataDiagnosticoLD','regimeTratamentoLD'];
 const REQUIRED_MENTAL = ['dataDiagnosticoMental','regimeTratamentoMental'];
 const REQUIRED_BIOLOGICO = ['dataAcidenteBio','tipoExposicao','materialOrganico'];
+const REQUIRED_DERMATOSE = ['dataDiagnosticoDerm','derm_agenteCausador','derm_localizacaoLesao','derm_evolucaoCaso'];
+const REQUIRED_INTOXICACAO = ['intox_dataPrimeirosSintomas','intox_dataInvestigacao','intox_grupoAgente','intox_circunstancia','intox_relacaoTrabalho','intox_classificacaoFinal','intox_evolucaoCaso'];
 const VALID_CAT_VALUES = ['1','2','3','9'];
 function isEmpty(v){ return v==null || v==='' || (Array.isArray(v) && v.length===0); }
 // Registros importados das planilhas oficiais representam fichas já
@@ -3895,6 +3899,8 @@ function computeAlerts(r){
   else if(r.agravoType === 'lerdort') missingType = REQUIRED_LERDORT.filter(f => isEmpty(r[f]));
   else if(r.agravoType === 'mental') missingType = REQUIRED_MENTAL.filter(f => isEmpty(r[f]));
   else if(r.agravoType === 'biologico') missingType = REQUIRED_BIOLOGICO.filter(f => isEmpty(r[f]));
+  else if(r.agravoType === 'dermatose') missingType = REQUIRED_DERMATOSE.filter(f => isEmpty(r[f]));
+  else if(r.agravoType === 'intoxicacao') missingType = REQUIRED_INTOXICACAO.filter(f => isEmpty(r[f]));
   if(missingCommon.length || missingType.length){
     alerts.push({level:'red', code:'campos_obrigatorios', label:`${missingCommon.length + missingType.length} campo(s) obrigatório(s) vazio(s)`});
   }
@@ -3917,6 +3923,11 @@ function computeAlerts(r){
     }
   } else if(r.agravoType === 'biologico'){
     if(isEmpty(r.investigadorNome)){
+      alerts.push({level:'amber', code:'investigacao', label:'Ficha sem investigador registrado'});
+    }
+  } else if(r.agravoType === 'dermatose' || r.agravoType === 'intoxicacao'){
+    const investigatorKey = r.agravoType === 'dermatose' ? 'derm_investigadorNome' : 'intox_investigadorNome';
+    if(isEmpty(r[investigatorKey])){
       alerts.push({level:'amber', code:'investigacao', label:'Ficha sem investigador registrado'});
     }
   }
@@ -4212,6 +4223,17 @@ const REQUIRED_FIELD_LABELS = {
   dataAcidenteBio:'Data do acidente/exposição',
   tipoExposicao:'Tipo de exposição',
   materialOrganico:'Material orgânico',
+  dataDiagnosticoDerm:'Data do diagnóstico',
+  derm_agenteCausador:'Agente causador',
+  derm_localizacaoLesao:'Localização da lesão',
+  derm_evolucaoCaso:'Evolução do caso',
+  intox_dataPrimeirosSintomas:'Data dos primeiros sintomas',
+  intox_dataInvestigacao:'Data da investigação',
+  intox_grupoAgente:'Grupo do agente tóxico',
+  intox_circunstancia:'Circunstância da exposição',
+  intox_relacaoTrabalho:'Relação com o trabalho',
+  intox_classificacaoFinal:'Classificação final',
+  intox_evolucaoCaso:'Evolução do caso',
 };
 
 function getRequiredFieldsForRecord(r){
@@ -4220,6 +4242,8 @@ function getRequiredFieldsForRecord(r){
   else if(r.agravoType === 'lerdort') typeFields = REQUIRED_LERDORT;
   else if(r.agravoType === 'mental') typeFields = REQUIRED_MENTAL;
   else if(r.agravoType === 'biologico') typeFields = REQUIRED_BIOLOGICO;
+  else if(r.agravoType === 'dermatose') typeFields = REQUIRED_DERMATOSE;
+  else if(r.agravoType === 'intoxicacao') typeFields = REQUIRED_INTOXICACAO;
   return [...new Set([...REQUIRED_COMMON, ...typeFields])];
 }
 
@@ -5724,6 +5748,14 @@ function applyInvestigatorDefaults(){
   if(formData.investigadorNome && !INVESTIGADOR_OPTIONS.some(option=>option[0] === formData.investigadorNome)){
     formData.investigadorNome = '';
   }
+  if(formData.agravoType === 'dermatose' || formData.agravoType === 'intoxicacao'){
+    const prefix = formData.agravoType === 'dermatose' ? 'derm_' : 'intox_';
+    formData[prefix+'investigadorMunicipioUnidade'] = INVESTIGADOR_UNIDADE_FIXA;
+    formData[prefix+'investigadorFuncao'] = INVESTIGADOR_FUNCAO_FIXA;
+    if(formData[prefix+'investigadorNome'] && !INVESTIGADOR_OPTIONS.some(option=>option[0] === formData[prefix+'investigadorNome'])){
+      formData[prefix+'investigadorNome'] = '';
+    }
+  }
 }
 function renderPdfAutoSummary(){
   if(!pdfAutoState.active && !pdfAutoState.processing) return '';
@@ -6986,6 +7018,9 @@ function renderPage1(){
         ${unidadeSaudeField()}
         ${field({num:'', label:'Data da Notificação', key:'dataNotificacao', type:'date', required:true})}
         ${field({num:'', label:'Data do Acidente', key:'dataAcidente', type:'date'})}
+        ${formData.agravoType==='dermatose' ? field({num:'', label:'Data do Diagnóstico', key:'dataDiagnosticoDerm', type:'date', required:true}) : ''}
+        ${formData.agravoType==='intoxicacao' ? field({num:'', label:'Data dos Primeiros Sintomas', key:'intox_dataPrimeirosSintomas', type:'date', required:true}) : ''}
+        ${formData.agravoType==='intoxicacao' ? field({num:'', label:'Data da Investigação', key:'intox_dataInvestigacao', type:'date', required:true}) : ''}
         ${field({num:'', label:'Município de Notificação', key:'municipioNotificacao', required:true, readOnly:true})}
         ${field({num:'', label:'UF de Notificação', key:'ufNotificacao', type:'select', required:true, options:[['RJ','RJ']]})}
       </div>
@@ -7076,7 +7111,99 @@ function renderPage2(type){
   if(type === 'lerdort') return renderPage2LerDort();
   if(type === 'mental') return renderPage2Mental();
   if(type === 'biologico') return renderPage2Biologico();
+  if(type === 'dermatose') return renderPage2Dermatose();
+  if(type === 'intoxicacao') return renderPage2Intoxicacao();
   return renderPage2Grave();
+}
+function renderPage2Dermatose(){
+  formData.derm_cid10 = 'L98.9';
+  return `<div class="panel">
+    <div class="form-section"><div class="sec-title">Dermatose Ocupacional — Dados da Investigação</div><div class="field-grid">
+      ${field({label:'CID-10 do Agravo',key:'derm_cid10',readOnly:true})}
+      ${field({num:45,label:'Tempo de Exposição ao Agente de Risco',key:'derm_tempoExposicao'})}
+      ${field({num:46,label:'Regime de Tratamento',key:'derm_regimeTratamento',type:'select',options:REGIME_TRAT_OPTIONS})}
+      ${field({num:47,label:'Empregador é Empresa Terceirizada?',key:'derm_empregadorTerceirizado',type:'select',options:CAT_OPTIONS})}
+      ${checkboxGroup({num:48,label:'Agravos Associados',key:'derm_agravosAssociados',options:['Hipertensão Arterial','Diabetes Mellitus','Transtorno Mental','Tuberculose','Hanseníase','Asma','Outros']})}
+      ${field({label:'Outros Agravos Associados',key:'derm_agravosAssociadosOutro',span:'span2'})}
+    </div></div>
+    <div class="form-section"><div class="sec-title">Exposição e Diagnóstico</div><div class="field-grid">
+      ${field({num:49,label:'Agente Causador',key:'derm_agenteCausador',required:true,span:'span2'})}
+      ${field({num:50,label:'Localização da Lesão',key:'derm_localizacaoLesao',required:true,span:'span2'})}
+      ${field({num:51,label:'Teste Epicutâneo',key:'derm_testeEpicutaneo',type:'select',options:[['1','Positivo'],['2','Negativo'],['3','Não realizado'],['9','Ignorado']]})}
+      ${autocompleteField({num:52,label:'Diagnóstico Específico (CID-10)',key:'derm_diagnosticoCID10',db:'cid',hint:'CID padrão da ficha: L98.9'})}
+    </div></div>
+    <div class="form-section"><div class="sec-title">Afastamento e Conduta</div><div class="field-grid">
+      ${field({num:53,label:'Houve Afastamento do Trabalho para Tratamento?',key:'derm_houveAfastamento',type:'select',options:SIM_NAO_IGN})}
+      ${field({num:54,label:'Tempo de Afastamento do Trabalho',key:'derm_tempoAfastamento'})}
+      ${field({num:55,label:'Com Afastamento do Trabalho',key:'derm_evolucaoAfastamento',type:'select',options:[['1','Melhora'],['2','Piora'],['9','Ignorado']]})}
+      ${field({num:56,label:'Há ou Houve Outros Trabalhadores com a Mesma Doença?',key:'derm_outrosTrabalhadores',type:'select',span:'span2',options:SIM_NAO_IGN})}
+      ${checkboxGroup({num:57,label:'Conduta Geral',key:'derm_condutaGeral',options:DERM_CONDUTA_OPTIONS})}
+      ${field({label:'Outra Conduta',key:'derm_condutaOutra',span:'span2'})}
+    </div></div>
+    ${renderConclusaoBlockPrefix('derm_', DERM_EVOLUCAO_OPTIONS)}
+    ${renderInvestigadorBlockPrefix('derm_')}
+  </div>`;
+}
+function renderPage2Intoxicacao(){
+  formData.intox_cid10 = 'T65.9';
+  return `<div class="panel">
+    <div class="form-section"><div class="sec-title">Intoxicação Exógena — Local e Agente</div><div class="field-grid">
+      ${field({label:'CID-10 do Agravo',key:'intox_cid10',readOnly:true})}
+      ${field({num:45,label:'Local de Ocorrência',key:'intox_localOcorrencia',type:'select',options:[['1','Residência'],['2','Ambiente de trabalho'],['3','Trajeto'],['4','Serviços de saúde'],['5','Escola'],['6','Ambiente externo'],['7','Outro'],['9','Ignorado']]})}
+      ${field({label:'Nome do Local de Ocorrência',key:'intox_nomeLocalOcorrencia',span:'span2'})}
+      ${field({num:46,label:'Grupo do Agente Tóxico',key:'intox_grupoAgente',type:'select',required:true,options:INTOX_GRUPO_AGENTES,span:'span2'})}
+      ${field({num:47,label:'Agente Tóxico 1 — Nome comercial/popular',key:'intox_agente1Nome',span:'span2'})}
+      ${field({num:48,label:'Agente Tóxico 1 — Princípio ativo',key:'intox_agente1Principio',span:'span2'})}
+      ${field({num:49,label:'Agente Tóxico 2 — Nome comercial/popular',key:'intox_agente2Nome',span:'span2'})}
+      ${field({num:50,label:'Agente Tóxico 2 — Princípio ativo',key:'intox_agente2Principio',span:'span2'})}
+      ${field({num:51,label:'Agente Tóxico 3 — Nome comercial/popular',key:'intox_agente3Nome',span:'span2'})}
+      ${field({num:52,label:'Agente Tóxico 3 — Princípio ativo',key:'intox_agente3Principio',span:'span2'})}
+    </div></div>
+    <div class="form-section"><div class="sec-title">Exposição</div><div class="field-grid">
+      ${field({num:53,label:'Finalidade do Agrotóxico',key:'intox_finalidadeAgrotoxico',type:'select',options:[['1','Uso habitual'],['2','Uso doméstico'],['3','Uso agrícola'],['4','Uso veterinário'],['5','Uso em saúde pública'],['6','Outro'],['9','Ignorado']]})}
+      ${field({label:'Cultura/Lavoura',key:'intox_culturaLavoura',span:'span2'})}
+      ${field({num:54,label:'Atividade na Exposição',key:'intox_atividadeExposicao',type:'select',options:[['1','Aplicação'],['2','Armazenamento'],['3','Transporte'],['4','Produção'],['5','Colheita'],['6','Outra'],['9','Ignorado']]})}
+      ${field({label:'Outra Atividade',key:'intox_atividadeOutra',span:'span2'})}
+      ${checkboxGroup({num:55,label:'Via(s) de Exposição',key:'intox_viasExposicao',options:['Digestiva','Cutânea','Respiratória','Ocular','Parenteral','Outra','Ignorado']})}
+      ${field({label:'Outra Via de Exposição',key:'intox_viaOutra',span:'span2'})}
+      ${field({num:56,label:'Circunstância da Exposição',key:'intox_circunstancia',type:'select',required:true,span:'span2',options:[['1','Uso habitual'],['2','Acidental'],['3','Ambiental'],['4','Tentativa de suicídio'],['5','Tentativa de aborto'],['6','Violência/homicídio'],['7','Uso terapêutico'],['8','Prescrição médica inadequada'],['9','Erro de administração'],['10','Automedicação'],['11','Abuso'],['12','Ingestão de alimento/bebida'],['13','Outra'],['99','Ignorado']]})}
+      ${field({label:'Outra Circunstância',key:'intox_circunstanciaOutra',span:'span2'})}
+      ${field({num:57,label:'Relação com o Trabalho',key:'intox_relacaoTrabalho',type:'select',required:true,options:[['1','Sim'],['2','Não'],['3','Não se aplica'],['9','Ignorado']]})}
+      ${field({num:58,label:'Tipo de Exposição',key:'intox_tipoExposicao',type:'select',options:[['1','Aguda — única'],['2','Aguda — repetida'],['3','Crônica'],['4','Aguda sobre crônica'],['9','Ignorado']]})}
+    </div></div>
+    <div class="form-section"><div class="sec-title">Atendimento e Hospitalização</div><div class="field-grid">
+      ${field({num:59,label:'Tempo entre a Exposição e o Atendimento',key:'intox_tempoAteAtendimento'})}
+      ${field({num:60,label:'Tipo de Atendimento',key:'intox_tipoAtendimento',type:'select',options:[['1','Hospitalar'],['2','Ambulatorial'],['3','Em unidade de referência'],['9','Ignorado']]})}
+      ${field({num:61,label:'Houve Hospitalização?',key:'intox_houveHospitalizacao',type:'select',options:INTOX_SIM_NAO_IGN})}
+      ${field({label:'Data da Internação',key:'intox_dataInternacao',type:'date'})}
+      ${field({label:'UF da Internação',key:'intox_ufInternacao'})}
+      ${field({label:'Município da Internação',key:'intox_municipioInternacao',span:'span2'})}
+      ${field({label:'Unidade de Internação',key:'intox_unidadeInternacao',span:'span2'})}
+    </div></div>
+    ${renderConclusaoBlockPrefix('intox_', [['1','Intoxicação confirmada'],['2','Só exposição'],['3','Reação adversa'],['4','Síndrome de abstinência'],['5','Outro diagnóstico'],['9','Ignorado']], 'Classificação Final')}
+    ${renderInvestigadorBlockPrefix('intox_')}
+  </div>`;
+}
+function renderConclusaoBlockPrefix(prefix, evolucaoOptions, classificacaoLabel){
+  return `<div class="form-section"><div class="sec-title">Conclusão</div><div class="field-grid">
+    ${classificacaoLabel ? field({num:62,label:classificacaoLabel,key:prefix+'classificacaoFinal',type:'select',required:true,span:'span2',options:evolucaoOptions}) : ''}
+    ${classificacaoLabel ? autocompleteField({num:63,label:'Diagnóstico (CID-10)',key:prefix+'diagnosticoCID10',db:'cid'}) : ''}
+    ${classificacaoLabel ? field({num:64,label:'Critério de Confirmação',key:prefix+'criterioConfirmacao',type:'select',options:[['1','Clínico'],['2','Clínico-epidemiológico'],['3','Clínico-laboratorial'],['4','Laboratorial'],['5','Autópsia'],['9','Ignorado']]}) : ''}
+    ${field({num:classificacaoLabel?65:58,label:'Evolução do Caso',key:prefix+'evolucaoCaso',type:'select',required:true,span:'span2',options:classificacaoLabel?INTOX_EVOLUCAO_OPTIONS:DERM_EVOLUCAO_OPTIONS})}
+    ${field({num:classificacaoLabel?66:59,label:'Se Óbito, Data do Óbito',key:prefix+'dataObito',type:'date'})}
+    ${field({num:classificacaoLabel?67:60,label:'Foi Emitida a Comunicação de Acidente de Trabalho (CAT)',key:prefix+'foiEmitidaCAT',type:'select',options:CAT_OPTIONS})}
+    ${classificacaoLabel ? field({num:68,label:'Data de Encerramento',key:prefix+'dataEncerramento',type:'date'}) : ''}
+  </div></div>`;
+}
+function renderInvestigadorBlockPrefix(prefix){
+  return `<div class="form-section"><div class="sec-title">Investigador e Observações</div><div class="field-grid">
+    ${field({label:'Informações Complementares e Observações',key:prefix+'informacoesComplementares',type:'textarea',span:'full'})}
+    ${field({label:'Município/Unidade de Saúde do Investigador',key:prefix+'investigadorMunicipioUnidade',span:'span2',readOnly:true})}
+    ${field({label:'Secretaria',key:prefix+'codUnidadeSaude'})}
+    ${field({label:'Nome do Investigador',key:prefix+'investigadorNome',type:'select',options:INVESTIGADOR_OPTIONS})}
+    ${field({label:'Função',key:prefix+'investigadorFuncao',readOnly:true})}
+    ${field({label:'Nome do Digitador',key:prefix+'investigadorAssinatura'})}
+  </div></div>`;
 }
 function renderPage2Grave(){
   return `
