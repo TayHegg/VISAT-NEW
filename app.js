@@ -5087,11 +5087,26 @@ function parseBatchPdfName(name){
   const agravoType = normalizedTypeToken === 'ATMRT' ? 'mental' : normalizedTypeToken === 'ATMB' ? 'biologico' : normalizedTypeToken === 'LERDORT' ? 'lerdort' : 'grave';
   return {number, patientName, agravoType, displayName:base};
 }
+function hasAttachedPdf(record){
+  const pdf = record?.pdfFicha;
+  if(!pdf) return false;
+  if(typeof pdf === 'string') return Boolean(pdf.trim());
+  if(typeof pdf === 'object') return Object.keys(pdf).length > 0;
+  return Boolean(pdf);
+}
+function applyBatchPdfToRecord(baseRecord, attachment){
+  return {
+    ...baseRecord,
+    pdfFicha: attachment,
+    status: 'aguardando_digitacao',
+    updatedAt: new Date().toISOString()
+  };
+}
 function batchItemStatus(item){
   if(!item.number) return 'bad';
   if(item.matchCount > 1) return 'warn';
   if(!item.record) return 'new';
-  if(item.record.pdfFicha) return 'warn';
+  if(hasAttachedPdf(item.record)) return 'warn';
   return 'ok';
 }
 function updateBatchImportProgress(done,total){
@@ -5108,12 +5123,16 @@ function renderBatchImportModal(){
   const warn = items.filter(x=>x.status==='warn').length;
   const bad = items.filter(x=>x.status==='bad').length;
   const rows = items.length ? items.map((item,index)=>{
-    const statusText = item.status==='ok' ? `Pronto para anexar à ficha ${item.record?.fichaNumero}` : item.status==='new' ? `Ficha ${item.number}: será criada como “Aguardando Digitação” e ficará disponível para digitação/complementação` : item.status==='warn' ? (item.matchCount > 1 ? `Há ${item.matchCount} registros com este número; não será associado automaticamente` : 'Já existe PDF anexado; não será substituído') : 'Número ou nome fora do padrão';
+    const statusText = item.status==='ok'
+      ? (item.record?.status==='finalizado' ? `Pronto para anexar à ficha ${item.record?.fichaNumero} (estava Finalizada sem PDF; irá para “Aguardando Digitação”)` : `Pronto para anexar à ficha ${item.record?.fichaNumero} (status irá para “Aguardando Digitação”)`)
+      : item.status==='new' ? `Ficha ${item.number}: será criada como “Aguardando Digitação” e ficará disponível para digitação/complementação`
+      : item.status==='warn' ? (item.matchCount > 1 ? `Há ${item.matchCount} registros com este número; não será associado automaticamente` : (item.record?.status==='finalizado' ? 'Ficha finalizada com PDF já anexado; não será alterada' : 'Já existe PDF anexado; não será substituído'))
+      : 'Número ou nome fora do padrão';
     return `<label class="batch-import-item ${item.status}"><input type="checkbox" data-batch-index="${index}" ${item.status==='ok'||item.status==='new'?'checked':''} ${item.status==='ok'||item.status==='new'?'':'disabled'}><span><strong>${esc(item.displayName)}</strong><small>${esc(statusText)}</small></span></label>`;
   }).join('') : '<div class="empty-state" style="padding:24px">Selecione um arquivo ZIP para analisar.</div>';
   return `<div class="modal-bg" id="batchImportModal" onclick="if(event.target===this)closeBatchImport()"><div class="modal batch-import-modal">
     <h3>Importar PDFs em lote</h3>
-    <p class="batch-import-help">O número da ficha são os <b>três primeiros dígitos</b> do nome, como <b>434_007703.pdf</b> ou <b>456 - AT - NOME.pdf</b>. Se a ficha já existir sem PDF, o arquivo será anexado. Se não existir, será criado um registro com somente o número da ficha e o PDF, com status “Aguardando Digitação”.</p>
+    <p class="batch-import-help">O número da ficha são os <b>três primeiros dígitos</b> do nome, como <b>434_007703.pdf</b> ou <b>456 - AT - NOME.pdf</b>. Se a ficha já existir sem PDF (mesmo finalizada), o arquivo será anexado e o status mudará automaticamente para “Aguardando Digitação”. Fichas que já possuem PDF não são alteradas. Se não existir, será criado um registro com somente o número da ficha e o PDF, com status “Aguardando Digitação”.</p>
     <input id="batchZipInput" type="file" accept=".zip,application/zip" onchange="analyzeBatchZip(this)">
     ${items.length ? `<div class="batch-import-summary"><span class="ok">${ready} prontos</span><span class="ok">${created} fichas novas</span><span class="warn">${warn} para conferir</span><span class="bad">${bad} sem correspondência</span></div><div class="batch-import-list">${rows}</div>` : ''}
     ${batchImportState.processing ? `<div id="batchImportProgress" class="batch-import-progress" role="status" aria-live="polite">Processando ${batchImportState.progress || 0} de ${ready} ficha(s)…</div>` : ''}
@@ -5165,9 +5184,10 @@ async function processBatchImport(){
   for(let itemIndex=0; itemIndex<total; itemIndex++){
     const item = selectedItems[itemIndex];
     try{
+      if(item.record && hasAttachedPdf(item.record)) continue;
       const baseRecord=item.record || {id:uid(), fichaNumero:item.number, patientName:'', agravoType:'grave', status:'aguardando_digitacao', anoReferencia:OPERATIONAL_YEAR, createdAt:new Date().toISOString()};
       const attachment=await uploadPdfAttachment(baseRecord.id,item.file);
-      const updated={...baseRecord,pdfFicha:attachment};
+      const updated=applyBatchPdfToRecord(baseRecord,attachment);
       if(!await upsertRecordRemote(updated)) throw new Error('falha ao salvar a ficha');
       const index=records.findIndex(r=>r.id===updated.id); if(index>=0) records[index]=updated;
       else records.push(updated);
@@ -5191,7 +5211,7 @@ async function processBatchImport(){
 }
 function showBatchResult(result){
   const list=(title,items,cls='')=>items.length?`<div class="batch-result-section ${cls}"><b>${title}</b><ul>${items.map(item=>`<li>${esc(item)}</li>`).join('')}</ul></div>`:'';
-  document.body.insertAdjacentHTML('beforeend',`<div class="modal-bg" id="batchResultModal" onclick="if(event.target===this)this.remove()"><div class="modal batch-import-modal"><h3>Importação concluída</h3><p>${result.success} PDF(s) foram anexados. As fichas novas já estão cadastradas e precisam ser digitadas/completadas.</p>${list('Fichas criadas automaticamente',result.created,'ok')}${list('PDFs anexados',result.attached)}${list('Ocorrências que exigem atenção',result.errors,'bad')}<div class="row"><button type="button" class="btn btn-primary" onclick="document.getElementById('batchResultModal')?.remove()">Entendi</button></div></div></div>`);
+  document.body.insertAdjacentHTML('beforeend',`<div class="modal-bg" id="batchResultModal" onclick="if(event.target===this)this.remove()"><div class="modal batch-import-modal"><h3>Importação concluída</h3><p>${result.success} PDF(s) foram anexados e colocados com status “Aguardando Digitação”. Fichas que já possuíam PDF não foram alteradas.</p>${list('Fichas criadas automaticamente',result.created,'ok')}${list('PDFs anexados',result.attached)}${list('Ocorrências que exigem atenção',result.errors,'bad')}<div class="row"><button type="button" class="btn btn-primary" onclick="document.getElementById('batchResultModal')?.remove()">Entendi</button></div></div></div>`);
 }
 function renderConsulta(){
   const all = getFilteredRecords();
@@ -6622,7 +6642,7 @@ async function importPdfBatchZip(zipFile){
       if(!parsed){ report.invalid.push(`${entry.name} — nome sem o padrão “número - agravo - paciente.pdf”`); continue; }
       const record = byNumber.get(parsed.fichaNumero);
       if(!record){ report.invalid.push(`${entry.name} — ficha ${parsed.fichaNumero} não encontrada entre as fichas de ${OPERATIONAL_YEAR}`); continue; }
-      if(record.pdfFicha){ report.skipped.push(`${entry.name} — ficha ${parsed.fichaNumero} já possui PDF`); continue; }
+      if(hasAttachedPdf(record)){ report.skipped.push(`${entry.name} — ficha ${parsed.fichaNumero} ${record.status==='finalizado'?'já está finalizada com PDF':'já possui PDF'}`); continue; }
       const expected = normalizeBatchText(record.patientName);
       const supplied = normalizeBatchText(parsed.patientHint);
       if(expected && supplied && !expected.includes(supplied) && !supplied.includes(expected)){
@@ -6632,7 +6652,7 @@ async function importPdfBatchZip(zipFile){
         const blob = await entry.async('blob');
         const file = new File([blob], entry.name.split('/').pop(), {type:'application/pdf'});
         const attachment = await uploadPdfAttachment(record.id, file);
-        const updated = {...record, pdfFicha:attachment};
+        const updated = applyBatchPdfToRecord(record, attachment);
         const ok = await upsertRecordRemote(updated);
         if(!ok) throw new Error('registro não confirmado no banco');
         const index = records.findIndex(r=>r.id===record.id);
@@ -6717,7 +6737,7 @@ function renderBatchPdfImport(){
   return `<section class="batch-pdf-panel" aria-labelledby="batchPdfTitle">
     <div class="batch-pdf-heading">
       <div><h3 id="batchPdfTitle">Adicionar PDFs em lote às fichas já cadastradas</h3>
-      <p>Selecione vários arquivos PDF. O sistema localizará o número no nome do arquivo e anexará cada documento somente à ficha correspondente de 2026.</p></div>
+      <p>Selecione vários arquivos PDF. O sistema localizará o número no nome do arquivo, anexará cada documento à ficha correspondente de 2026 sem PDF e mudará automaticamente o status para “Aguardando Digitação” (mesmo se estiver Finalizada). Fichas que já possuem PDF não são alteradas.</p></div>
       <span class="batch-pdf-badge">1 por vez</span>
     </div>
     <div class="batch-pdf-actions">
@@ -6725,7 +6745,7 @@ function renderBatchPdfImport(){
       <button id="batchPdfButton" type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('batchPdfInput').click()">Adicionar PDFs em lote</button>
       <span id="batchPdfStatus" class="batch-pdf-status">${esc(batchPdfStatusText())}</span>
     </div>
-    <p class="hint">O número da ficha são os <b>3 primeiros dígitos</b>: <b>434_007703.pdf</b> anexa na ficha 434 e <b>456 - AT - nome.pdf</b> anexa na ficha 456. PDFs sem 3 dígitos, fichas inexistentes ou números repetidos não serão gravados.</p>
+    <p class="hint">O número da ficha são os <b>3 primeiros dígitos</b>: <b>434_007703.pdf</b> anexa na ficha 434 e <b>456 - AT - nome.pdf</b> anexa na ficha 456. PDFs sem 3 dígitos, fichas inexistentes, números repetidos ou fichas que já possuem PDF não serão alterados.</p>
     <div id="batchPdfResult">${renderBatchPdfResult()}</div>
   </section>`;
 }
@@ -6755,9 +6775,16 @@ async function handleBatchPdfFiles(fileList){
     if(file.size > PDF_MAX_BYTES){ batchPdfState.skipped.push({name:file.name, message:`arquivo maior que ${formatFileSize(PDF_MAX_BYTES)}.`}); continue; }
     if(matches.length !== 1){ batchPdfState.skipped.push({name:file.name, message:matches.length ? 'há mais de uma ficha com este número.' : `ficha ${ficha} não encontrada entre as fichas cadastradas de 2026.`}); continue; }
     const record = matches[0];
+    if(hasAttachedPdf(record)){
+      const msg = record.status === 'finalizado'
+        ? `ficha ${ficha} já está finalizada com PDF anexado; não foi alterada.`
+        : `ficha ${ficha} já possui PDF anexado; não foi substituída.`;
+      batchPdfState.skipped.push({name:file.name, message:msg});
+      continue;
+    }
     try{
       const attachment = await uploadBatchPdfToStorage(record.id, file);
-      const updatedRecord = {...record, pdfFicha:attachment, updatedAt:new Date().toISOString()};
+      const updatedRecord = applyBatchPdfToRecord(record, attachment);
       const saved = await upsertRecordRemote(updatedRecord);
       if(!saved){
         try{ await supabaseClient.storage.from(PDF_BUCKET).remove([attachment.path]); }catch(cleanupError){ console.warn('Não foi possível remover o PDF órfão.', cleanupError); }
