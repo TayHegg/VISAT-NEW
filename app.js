@@ -7382,7 +7382,8 @@ function renderPage2Biologico(){
       <div class="sec-title">Acidente com Exposição a Material Biológico</div>
       <div class="field-grid">
         ${field({num:'', label:'Data do Acidente', key:'dataAcidenteBio', type:'date', required:true})}
-        ${checkboxGroup({num:46, label:'Tipo de Exposição', key:'tipoExposicao', options:['Percutânea','Mucosa (oral/ocular)','Pele íntegra','Pele não íntegra','Outros']})}
+        ${field({num:46, label:'Tipo de Exposição — resposta', key:'tipoExposicaoResposta', type:'select', options:[['1','Sim'],['2','Não'],['9','Ignorado']]})}
+        ${checkboxGroup({num:'', label:'Tipo de Exposição — opções', key:'tipoExposicao', options:['Percutânea','Mucosa (oral/ocular)','Pele íntegra','Pele não íntegra','Outros']})}
         ${field({num:'', label:'Outro Tipo de Exposição', key:'tipoExposicaoOutro'})}
         ${field({num:47, label:'Material Orgânico', key:'materialOrganico', type:'select', required:true, options:[['1','Sangue'],['2','Líquor'],['3','Líquido pleural'],['4','Líquido ascítico'],['5','Líquido amniótico'],['6','Fluido com sangue'],['7','Soro/plasma'],['8','Outros'],['9','Ignorado']]})}
         ${field({num:'', label:'Outro Material Orgânico', key:'materialOrganicoOutro'})}
@@ -7392,7 +7393,8 @@ function renderPage2Biologico(){
           ['07','Descarte inadequado de material perfurocortante em bancada, cama, chão etc.'],['08','Descarte inadequado de material perfurocortante em saco de lixo'],
           ['09','Lavanderia'],['10','Lavagem de material'],['11','Manipulação de caixa com material perfurocortante'],['12','Procedimento cirúrgico'],
           ['13','Procedimento odontológico'],['14','Procedimento laboratorial'],['15','Dextro'],['16','Reencape'],['98','Outros'],['99','Ignorado']]})}
-        ${field({num:49, label:'Agente', key:'agenteBiologico', type:'select', options:[['1','Agulha com lúmen (luz)'],['2','Agulha sem lúmen/maciça'],['3','Intracath'],['4','Vidros'],['5','Lâmina/lanceta (qualquer tipo)'],['9','Ignorado']]})}
+        ${field({num:49, label:'Agente', key:'agenteBiologico', type:'select', options:[['1','Agulha com lúmen (luz)'],['2','Agulha sem lúmen/maciça'],['3','Intracath'],['4','Vidros'],['5','Lâmina/lanceta (qualquer tipo)'],['6','Outros'],['9','Ignorado']]})}
+        ${field({num:'', label:'Uso de EPI — resposta', key:'usoEPIResposta', type:'select', options:[['1','Sim'],['2','Não'],['9','Ignorado']]})}
         ${checkboxGroup({num:50, label:'Uso de EPI (aceita mais de uma opção)', key:'usoEPI', options:['LUVA','Avental','Óculos','Máscara','Proteção facial','Bota']})}
         ${field({num:'', label:'Outro EPI', key:'usoEPIOutro'})}
         ${field({num:51, label:'Situação Vacinal do Acidentado em Relação à Hepatite B (3 doses)', key:'situacaoVacinalHepB', type:'select', span:'span2', options:[['1','Vacinado'],['2','Não vacinado'],['9','Ignorado']]})}
@@ -7401,17 +7403,19 @@ function renderPage2Biologico(){
     <div class="form-section">
       <div class="sec-title">Resultados de Exames do Acidentado (no momento do acidente — data ZERO)</div>
       <div class="field-grid">
-        ${field({num:52, label:'Anti-HIV', key:'examAntiHIV', type:'select', options: RESULT_EXAME_OPTIONS})}
+        ${field({num:52, label:'Resultados dos exames do acidentado', key:'examResultadoResposta', type:'select', options:RESULT_EXAME_OPTIONS})}
+        ${field({num:'', label:'Anti-HIV', key:'examAntiHIV', type:'select', options: RESULT_EXAME_OPTIONS})}
         ${field({num:'', label:'HbsAg', key:'examHbsAg', type:'select', options: RESULT_EXAME_OPTIONS})}
         ${field({num:'', label:'Anti-HBs', key:'examAntiHBs', type:'select', options: RESULT_EXAME_OPTIONS})}
         ${field({num:'', label:'Anti-HCV', key:'examAntiHCV', type:'select', options: RESULT_EXAME_OPTIONS})}
       </div>
     </div>
     <div class="form-section">
-      <div class="sec-title">Paciente Fonte</div>
+      <div class="sec-title">Dados do Paciente Fonte (no momento do acidente)</div>
       <div class="field-grid">
-        ${field({num:53, label:'Paciente Fonte Conhecida?', key:'pacienteFonteConhecida', type:'select', options:[['1','Sim'],['2','Não'],['9','Ignorado']]})}
-        ${field({num:54, label:'Fonte — HbsAg', key:'fonteHbsAg', type:'select', options: RESULT_EXAME_OPTIONS})}
+        ${field({num:53, label:'Paciente Fonte Conhecida?', key:'pacienteFonteConhecida', type:'select', span:'full', options:[['1','Sim'],['2','Não'],['9','Ignorado']]})}
+        ${field({num:54, label:'Se sim, qual o resultado dos testes sorológicos?', key:'fonteResultadoResposta', type:'select', span:'full', options:RESULT_EXAME_OPTIONS})}
+        ${field({num:'', label:'Fonte — HbsAg', key:'fonteHbsAg', type:'select', options: RESULT_EXAME_OPTIONS})}
         ${field({num:'', label:'Fonte — Anti-HBc', key:'fonteAntiHBc', type:'select', options: RESULT_EXAME_OPTIONS})}
         ${field({num:'', label:'Fonte — Anti-HIV', key:'fonteAntiHIV', type:'select', options: RESULT_EXAME_OPTIONS})}
         ${field({num:'', label:'Fonte — Anti-HCV', key:'fonteAntiHCV', type:'select', options: RESULT_EXAME_OPTIONS})}
@@ -7420,7 +7424,8 @@ function renderPage2Biologico(){
     <div class="form-section">
       <div class="sec-title">Conduta no Momento do Acidente</div>
       <div class="field-grid">
-        ${checkboxGroup({num:55, label:'Conduta (aceita mais de uma opção)', key:'condutaMomentoAcidente', options:['Sem indicação de quimioprofilaxia','Recusou quimioprofilaxia indicada','AZT+3TC','AZT+3TC+Indinavir','AZT+3TC+Nelfinavir','Imunoglobulina humana contra hepatite B (HBIG)','Vacina contra hepatite B']})}
+        ${field({num:55, label:'Conduta no momento do acidente — resposta', key:'condutaMomentoAcidenteResposta', type:'select', options:[['1','Sim'],['2','Não'],['9','Ignorado']]})}
+        ${checkboxGroup({num:'', label:'Conduta (aceita mais de uma opção)', key:'condutaMomentoAcidente', options:['Sem indicação de quimioprofilaxia','Recusou quimioprofilaxia indicada','AZT+3TC','AZT+3TC+Indinavir','AZT+3TC+Nelfinavir','Imunoglobulina humana contra hepatite B (HBIG)','Vacina contra hepatite B','Outro Esquema de ARV']})}
         ${field({num:'', label:'Outro Esquema de ARV (especifique)', key:'outroEsquemaARV', span:'span2'})}
       </div>
     </div>
