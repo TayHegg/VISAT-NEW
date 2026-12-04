@@ -7411,7 +7411,7 @@ function renderPage2Biologico(){
       <div class="sec-title">Dados do Paciente Fonte (no momento do acidente)</div>
       <div class="field-grid">
         ${field({num:53, label:'Paciente Fonte Conhecida?', key:'pacienteFonteConhecida', type:'select', span:'full', options:[['1','Sim'],['2','Não'],['9','Ignorado']]})}
-        ${field({num:54, label:'Fonte — HbsAg', key:'fonteHbsAg', type:'select', span:'full', options: RESULT_EXAME_OPTIONS})}
+        ${field({num:54, label:'Fonte — HbsAg', key:'fonteHbsAg', type:'select', options: RESULT_EXAME_OPTIONS})}
         ${field({num:'', label:'Fonte — Anti-HBc', key:'fonteAntiHBc', type:'select', options: RESULT_EXAME_OPTIONS})}
         ${field({num:'', label:'Fonte — Anti-HIV', key:'fonteAntiHIV', type:'select', options: RESULT_EXAME_OPTIONS})}
         ${field({num:'', label:'Fonte — Anti-HCV', key:'fonteAntiHCV', type:'select', options: RESULT_EXAME_OPTIONS})}
