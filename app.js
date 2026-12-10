@@ -4865,7 +4865,13 @@ function toggleDigitacaoDrawer(){
   render();
 }
 function digitacaoRecords(){
-  return operationalRecords().filter(r=>r.status==='aguardando_digitacao' && r.pdfFicha);
+  return operationalRecords().filter(isAwaitingDigitacaoRecord);
+}
+function isAwaitingDigitacaoRecord(record){
+  if(record?.status !== 'aguardando_digitacao' || !hasAttachedPdf(record)) return false;
+  if(record.pdfFilaDigitacao === true) return true;
+  if(record.pdfFilaDigitacao === false) return false;
+  return worstLevel(computeAlerts(record)) !== 'green';
 }
 async function ensureControleOccurrenceRecords(){
   const missing = operationalControleFichas().filter(item=>!controleFichaLinkedOccurrence(item));
@@ -4959,13 +4965,14 @@ function renderFichaSelectionList(list){
 
 function renderDashboard(){
   const sourceRecords = operationalRecords();
-  const withAlerts = sourceRecords.map(r=>({r, alerts:computeAlerts(r), level: null}));
+  const dashboardRecords = sourceRecords.filter(r=>!isAwaitingDigitacaoRecord(r));
+  const withAlerts = dashboardRecords.map(r=>({r, alerts:computeAlerts(r), level: null}));
   withAlerts.forEach(x=> x.level = worstLevel(x.alerts));
   const nRed = withAlerts.filter(x=>x.level==='red').length;
   const nAmber = withAlerts.filter(x=>x.level==='amber').length;
   const nGreen = withAlerts.filter(x=>x.level==='green').length;
   const nDigitacao = digitacaoRecords().length;
-  const nCatPend = sourceRecords.filter(r=>!isImportedRecord(r) && r.agravoType==='grave' && r.foiEmitidaCAT==='2').length;
+  const nCatPend = dashboardRecords.filter(r=>!isImportedRecord(r) && r.agravoType==='grave' && r.foiEmitidaCAT==='2').length;
 
   if(!sourceRecords.length){
     return `<div class="panel"><div class="empty-state">
@@ -4993,7 +5000,7 @@ function renderDashboard(){
       </div>`;
     });
 
-  const dashboardSelection = dashboardCardFilter === 'all' ? sourceRecords : withAlerts.filter(x=>x.level===dashboardCardFilter).map(x=>x.r);
+  const dashboardSelection = dashboardCardFilter === 'all' ? dashboardRecords : withAlerts.filter(x=>x.level===dashboardCardFilter).map(x=>x.r);
 
   return `
     <div class="grid-stats">
@@ -5011,7 +5018,7 @@ function renderDashboard(){
     </div>
     <div class="panel">
       <h2>Registros recentes</h2>
-      ${renderMiniTable(sourceRecords.slice().sort((a,b)=> new Date(b.createdAt)-new Date(a.createdAt)).slice(0,6))}
+      ${renderMiniTable(dashboardRecords.slice().sort((a,b)=> new Date(b.createdAt)-new Date(a.createdAt)).slice(0,6))}
     </div>
     ${renderDigitacaoDrawer()}
   `;
@@ -5095,10 +5102,13 @@ function hasAttachedPdf(record){
   return Boolean(pdf);
 }
 function applyBatchPdfToRecord(baseRecord, attachment){
+  const originalLevel = worstLevel(computeAlerts(baseRecord));
+  const goesToDigitacao = originalLevel === 'red' || originalLevel === 'amber';
   return {
     ...baseRecord,
     pdfFicha: attachment,
-    status: 'aguardando_digitacao',
+    status: goesToDigitacao ? 'aguardando_digitacao' : baseRecord.status,
+    pdfFilaDigitacao: goesToDigitacao,
     updatedAt: new Date().toISOString()
   };
 }
@@ -5123,8 +5133,9 @@ function renderBatchImportModal(){
   const warn = items.filter(x=>x.status==='warn').length;
   const bad = items.filter(x=>x.status==='bad').length;
   const rows = items.length ? items.map((item,index)=>{
+    const destination = item.record && worstLevel(computeAlerts(item.record)) === 'green' ? 'Sem Pendências' : 'Aguardando Digitação';
     const statusText = item.status==='ok'
-      ? (item.record?.status==='finalizado' ? `Pronto para anexar à ficha ${item.record?.fichaNumero} (estava Finalizada sem PDF; irá para “Aguardando Digitação”)` : `Pronto para anexar à ficha ${item.record?.fichaNumero} (status irá para “Aguardando Digitação”)`)
+      ? `Pronto para anexar à ficha ${item.record?.fichaNumero} (após o PDF, ficará em “${destination}”)`
       : item.status==='new' ? `Ficha ${item.number}: será criada como “Aguardando Digitação” e ficará disponível para digitação/complementação`
       : item.status==='warn' ? (item.matchCount > 1 ? `Há ${item.matchCount} registros com este número; não será associado automaticamente` : (item.record?.status==='finalizado' ? 'Ficha finalizada com PDF já anexado; não será alterada' : 'Já existe PDF anexado; não será substituído'))
       : 'Número ou nome fora do padrão';
@@ -5132,7 +5143,7 @@ function renderBatchImportModal(){
   }).join('') : '<div class="empty-state" style="padding:24px">Selecione um arquivo ZIP para analisar.</div>';
   return `<div class="modal-bg" id="batchImportModal" onclick="if(event.target===this)closeBatchImport()"><div class="modal batch-import-modal">
     <h3>Importar PDFs em lote</h3>
-    <p class="batch-import-help">O número da ficha são os <b>três primeiros dígitos</b> do nome, como <b>434_007703.pdf</b> ou <b>456 - AT - NOME.pdf</b>. Se a ficha já existir sem PDF (mesmo finalizada), o arquivo será anexado e o status mudará automaticamente para “Aguardando Digitação”. Fichas que já possuem PDF não são alteradas. Se não existir, será criado um registro com somente o número da ficha e o PDF, com status “Aguardando Digitação”.</p>
+    <p class="batch-import-help">O número da ficha são os <b>três primeiros dígitos</b> do nome, como <b>434_007703.pdf</b> ou <b>456 - AT - NOME.pdf</b>. Para fichas existentes sem PDF, o arquivo será anexado à ficha correspondente: pendências críticas ou de atenção irão para “Aguardando Digitação”; fichas “Sem Pendências” permanecem nessa categoria. Fichas que já possuem PDF não são alteradas. Se não existir ficha, será criado um registro com o número e o PDF em “Aguardando Digitação”.</p>
     <input id="batchZipInput" type="file" accept=".zip,application/zip" onchange="analyzeBatchZip(this)">
     ${items.length ? `<div class="batch-import-summary"><span class="ok">${ready} prontos</span><span class="ok">${created} fichas novas</span><span class="warn">${warn} para conferir</span><span class="bad">${bad} sem correspondência</span></div><div class="batch-import-list">${rows}</div>` : ''}
     ${batchImportState.processing ? `<div id="batchImportProgress" class="batch-import-progress" role="status" aria-live="polite">Processando ${batchImportState.progress || 0} de ${ready} ficha(s)…</div>` : ''}
@@ -5211,7 +5222,7 @@ async function processBatchImport(){
 }
 function showBatchResult(result){
   const list=(title,items,cls='')=>items.length?`<div class="batch-result-section ${cls}"><b>${title}</b><ul>${items.map(item=>`<li>${esc(item)}</li>`).join('')}</ul></div>`:'';
-  document.body.insertAdjacentHTML('beforeend',`<div class="modal-bg" id="batchResultModal" onclick="if(event.target===this)this.remove()"><div class="modal batch-import-modal"><h3>Importação concluída</h3><p>${result.success} PDF(s) foram anexados e colocados com status “Aguardando Digitação”. Fichas que já possuíam PDF não foram alteradas.</p>${list('Fichas criadas automaticamente',result.created,'ok')}${list('PDFs anexados',result.attached)}${list('Ocorrências que exigem atenção',result.errors,'bad')}<div class="row"><button type="button" class="btn btn-primary" onclick="document.getElementById('batchResultModal')?.remove()">Entendi</button></div></div></div>`);
+  document.body.insertAdjacentHTML('beforeend',`<div class="modal-bg" id="batchResultModal" onclick="if(event.target===this)this.remove()"><div class="modal batch-import-modal"><h3>Importação concluída</h3><p>${result.success} PDF(s) foram anexados às fichas correspondentes. As fichas com pendência crítica ou de atenção vão para “Aguardando Digitação”; as que estavam sem pendências permanecem nessa categoria. Fichas que já possuíam PDF não foram alteradas.</p>${list('Fichas criadas automaticamente',result.created,'ok')}${list('PDFs anexados',result.attached)}${list('Ocorrências que exigem atenção',result.errors,'bad')}<div class="row"><button type="button" class="btn btn-primary" onclick="document.getElementById('batchResultModal')?.remove()">Entendi</button></div></div></div>`);
 }
 function renderConsulta(){
   const all = getFilteredRecords();
