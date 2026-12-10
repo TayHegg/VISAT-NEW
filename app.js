@@ -4944,7 +4944,7 @@ function renderDigitacaoDrawer(){
 }
 function renderDashboardSelection(list, filter){
   if(!filter) return '';
-  const labels = {all:'Todas as fichas', red:'Fichas com pendência crítica', amber:'Fichas com pendência de atenção', green:'Fichas sem pendências'};
+  const labels = {all:'Todas as fichas', red:'Fichas com pendência crítica', amber:'Fichas com pendência de atenção', green:'Fichas sem pendências', 'nao-acidente':'Fichas que não configuram acidente do trabalho', duplicidade:'Fichas com duplicidade'};
   return `<div class="panel selection-panel">
     <div class="selection-heading"><div><h2>${labels[filter] || 'Fichas selecionadas'}</h2><div class="selection-hint">Clique em uma ficha para abrir o cadastro completo.</div></div><span class="selection-count">${list.length}</span></div>
     ${renderFichaSelectionList(list)}
@@ -4956,8 +4956,9 @@ function renderFichaSelectionList(list){
   return `<div class="selection-list">${list.map(r=>{
     const level = worstLevel(computeAlerts(r));
     const alerts = computeAlerts(r).filter(a=>a.level!=='green');
+    const duplicateTarget = r.duplicidadeFichaId ? records.find(record=>String(record.id)===String(r.duplicidadeFichaId)) : null;
     return `<div class="selection-item" onclick="goTo('form','${r.id}')">
-      <div class="selection-item-main"><span class="selection-ficha">${esc(fichaLabel(r))}</span><b>${esc(r.patientName||'(sem nome)')}</b><span class="selection-agravo">${esc(AGRAVOS[r.agravoType]?.label||'')}</span><span class="selection-agravo">Local: ${esc(recordLocation(r))}</span></div>
+      <div class="selection-item-main"><span class="selection-ficha">${esc(fichaLabel(r))}</span><b>${esc(r.patientName||'(sem nome)')}</b><span class="selection-agravo">${esc(AGRAVOS[r.agravoType]?.label||'')}</span><span class="selection-agravo">Local: ${esc(recordLocation(r))}</span>${r.duplicidade===true?`<span class="selection-agravo">Duplicada de: ${esc(duplicateTarget ? `${fichaLabel(duplicateTarget)} — ${duplicateTarget.patientName||'(sem nome)'}` : 'ficha não localizada')}</span>`:''}</div>
       <div class="selection-item-meta"><span class="badge ${level}"><span class="dot ${level}"></span>${level==='red'?'Crítico':level==='amber'?'Atenção':'OK'}</span><span>${fmtDate(r.dataNotificacao)}</span>${alerts.length?`<span>${alerts.length} alerta(s)</span>`:''}</div>
     </div>`;
   }).join('')}</div>`;
@@ -4972,6 +4973,8 @@ function renderDashboard(){
   const nAmber = withAlerts.filter(x=>x.level==='amber').length;
   const nGreen = withAlerts.filter(x=>x.level==='green').length;
   const nDigitacao = digitacaoRecords().length;
+  const nonAccidentRecords = fichaClassificacaoRecords(sourceRecords, 'nao-acidente');
+  const duplicateRecords = fichaClassificacaoRecords(sourceRecords, 'duplicidade');
   const nCatPend = dashboardRecords.filter(r=>!isImportedRecord(r) && r.agravoType==='grave' && r.foiEmitidaCAT==='2').length;
 
   if(!sourceRecords.length){
@@ -5000,7 +5003,10 @@ function renderDashboard(){
       </div>`;
     });
 
-  const dashboardSelection = dashboardCardFilter === 'all' ? dashboardRecords : withAlerts.filter(x=>x.level===dashboardCardFilter).map(x=>x.r);
+  const dashboardSelection = dashboardCardFilter === 'all' ? dashboardRecords
+    : dashboardCardFilter === 'nao-acidente' ? nonAccidentRecords
+    : dashboardCardFilter === 'duplicidade' ? duplicateRecords
+    : withAlerts.filter(x=>x.level===dashboardCardFilter).map(x=>x.r);
 
   return `
     <div class="grid-stats">
@@ -5009,6 +5015,8 @@ function renderDashboard(){
       <div class="stat-card amber is-clickable ${dashboardCardFilter==='amber'?'selected':''}" role="button" tabindex="0" title="Clique para listar as fichas com pendência de atenção" onclick="setDashboardCardFilter('amber')"><div class="n">${nAmber}</div><div class="l">Com pendência de atenção</div></div>
       <div class="stat-card green is-clickable ${dashboardCardFilter==='green'?'selected':''}" role="button" tabindex="0" title="Clique para listar as fichas sem pendências" onclick="setDashboardCardFilter('green')"><div class="n">${nGreen}</div><div class="l">Sem pendências</div></div>
       <div class="stat-card digitacao-card is-clickable ${digitacaoDrawerOpen?'selected':''}" role="button" tabindex="0" title="Abrir fichas que possuem somente o PDF anexado" onclick="toggleDigitacaoDrawer()"><div class="n">${nDigitacao}</div><div class="l">Aguardando Digitação</div></div>
+      <div class="stat-card nonaccident-card is-clickable ${dashboardCardFilter==='nao-acidente'?'selected':''}" role="button" tabindex="0" title="Listar fichas que não configuram acidente do trabalho" onclick="setDashboardCardFilter('nao-acidente')"><div class="n">${nonAccidentRecords.length}</div><div class="l">Não configura acidente do trabalho</div></div>
+      <div class="stat-card duplicate-card is-clickable ${dashboardCardFilter==='duplicidade'?'selected':''}" role="button" tabindex="0" title="Listar fichas com duplicidade" onclick="setDashboardCardFilter('duplicidade')"><div class="n">${duplicateRecords.length}</div><div class="l">Fichas com duplicidade</div></div>
     </div>
     ${renderDashboardSelection(dashboardSelection, dashboardCardFilter)}
     ${renderControleConferenciaBox()}
@@ -6962,6 +6970,52 @@ function checkboxGroup(opts){
   </div>`;
 }
 
+function renderFichaClassificacaoFields(){
+  const nonAccident = formData.naoConfiguraAcidenteTrabalho === true;
+  const isDuplicate = formData.duplicidade === true;
+  const candidates = operationalRecords()
+    .filter(record=>String(record.id) !== String(formData.id || ''))
+    .slice()
+    .sort((a,b)=>String(a.fichaNumero || '').localeCompare(String(b.fichaNumero || ''), 'pt-BR', {numeric:true}));
+  const currentDuplicateId = String(formData.duplicidadeFichaId || '');
+  const options = candidates.map(record=>{
+    const label = `${fichaLabel(record)} — ${record.patientName || '(sem nome)'} · ${AGRAVOS[record.agravoType]?.label || ''}`;
+    return `<option value="${esc(record.id)}" ${currentDuplicateId===String(record.id)?'selected':''}>${esc(label)}</option>`;
+  }).join('');
+  return `<div class="form-section">
+    <div class="sec-title">Classificação da Ficha</div>
+    <div class="field-grid">
+      <div class="field span2 outcome-flag-field"><label><input type="checkbox" data-outcome-flag="naoConfiguraAcidenteTrabalho" ${nonAccident?'checked':''} onchange="handleFichaClassificacaoChange()"> Não configura acidente do trabalho</label><span class="hint">Marque quando a ficha não corresponder a um acidente de trabalho.</span></div>
+      <div class="field span2 outcome-flag-field"><label><input type="checkbox" data-outcome-flag="duplicidade" ${isDuplicate?'checked':''} onchange="handleFichaClassificacaoChange()"> Ficha com duplicidade</label><span class="hint">Marque para vincular esta ficha ao registro correspondente.</span></div>
+      <div class="field span2" ${isDuplicate?'':'style="display:none"'}>
+        <label>Ficha correspondente à duplicidade <span class="req">*</span></label>
+        <select data-k="duplicidadeFichaId" ${isDuplicate?'required':'disabled'}>
+          <option value="">${candidates.length?'Selecione a ficha correspondente...':'Não há outra ficha cadastrada para vincular'}</option>
+          ${options}
+        </select>
+        <span class="hint">A lista exclui esta ficha e inclui os registros disponíveis no sistema.</span>
+      </div>
+    </div>
+  </div>`;
+}
+function handleFichaClassificacaoChange(){
+  syncFormFromDOM();
+  if(!formData.duplicidade) formData.duplicidadeFichaId = '';
+  render();
+}
+function fichaClassificacaoValidationError(record, candidateRecords){
+  if(record?.duplicidade !== true) return '';
+  const linkedId = String(record.duplicidadeFichaId || '');
+  if(!linkedId) return 'Selecione a ficha correspondente para confirmar a duplicidade.';
+  if(linkedId === String(record.id || '')) return 'A ficha duplicada não pode ser vinculada a ela mesma.';
+  if(!candidateRecords.some(candidate=>String(candidate.id) === linkedId)) return 'A ficha vinculada à duplicidade não foi encontrada. Selecione outra ficha.';
+  return '';
+}
+function fichaClassificacaoRecords(list, classification){
+  const key = classification === 'nao-acidente' ? 'naoConfiguraAcidenteTrabalho' : 'duplicidade';
+  return list.filter(record=>record?.[key] === true);
+}
+
 function renderForm(){
   const type = formData.agravoType || 'grave';
   const impl = AGRAVOS[type]?.implemented;
@@ -7017,6 +7071,8 @@ function renderPage1(){
         ${renderPdfUpload()}
       </div>
     </div>
+
+    ${renderFichaClassificacaoFields()}
 
     <div class="form-section">
       <div class="sec-title">Notificação Individual</div>
@@ -7339,6 +7395,9 @@ function syncFormFromDOM(){
   document.querySelectorAll('#mainForm [data-k]').forEach(el=>{
     formData[el.dataset.k] = el.value;
   });
+  document.querySelectorAll('#mainForm [data-outcome-flag]').forEach(el=>{
+    formData[el.dataset.outcomeFlag] = el.checked;
+  });
   if(formData.unidadeSaude === 'OUTRO') formData.unidadeSaude = String(formData.unidadeSaudeOutro || '').trim();
   const groups = {};
   document.querySelectorAll('#mainForm [data-ck]').forEach(el=>{
@@ -7607,6 +7666,9 @@ async function saveRecord(){
   formData.municipioOcorrencia = 'Rio das Ostras';
   formData.ufOcorrencia = 'RJ';
   formData.unidadeSaude = normalizeUnidadeSaude(formData.unidadeSaude);
+  if(formData.duplicidade !== true) formData.duplicidadeFichaId = '';
+  const classificationError = fichaClassificacaoValidationError(formData, operationalRecords());
+  if(classificationError){ showToast(classificationError); return; }
   if(formData.status === 'finalizado') formData.ocorreuAtendimentoMedico = '1';
   applyInvestigatorDefaults();
   const duplicateMatches = isEditingExistingRecord() ? [] : refreshDuplicateValidation();

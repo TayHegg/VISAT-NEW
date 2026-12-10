@@ -57,6 +57,8 @@ body{margin:0;font-family:var(--font-body);background:var(--bg);color:var(--text
 .stat-card.green{border-left-color:var(--green);} .stat-card.green .n{color:var(--green);}
 .stat-card.primary{border-left-color:var(--primary);} .stat-card.primary .n{color:var(--primary);}
 .stat-card.digitacao-card{border-left-color:#7B4FA0;} .stat-card.digitacao-card .n{color:#7B4FA0;}
+.stat-card.nonaccident-card{border-left-color:#16858B;} .stat-card.nonaccident-card .n{color:#16858B;}
+.stat-card.duplicate-card{border-left-color:#C26A2D;} .stat-card.duplicate-card .n{color:#C26A2D;}
 
 .panel{background:var(--surface);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px 20px;margin-bottom:18px;}
 .panel h2{font-size:14.5px;margin:0 0 12px;font-weight:600;display:flex;align-items:center;gap:8px;}
@@ -110,6 +112,8 @@ tr:hover td{background:var(--surface-2);}
 .field{display:flex;flex-direction:column;gap:5px;}
 .field.span2{grid-column:span 2;} .field.span3{grid-column:span 3;} .field.full{grid-column:1/-1;}
 .field label{font-size:12px;font-weight:600;color:var(--text);}
+.outcome-flag-field label{display:flex;align-items:center;gap:8px;cursor:pointer;}
+.outcome-flag-field input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--primary);}
 .field label .num{font-family:var(--font-mono);color:var(--text-muted);font-weight:500;margin-right:3px;}
 .field label .req{color:var(--red);}
 .field .hint{font-size:11px;color:var(--text-muted);}
