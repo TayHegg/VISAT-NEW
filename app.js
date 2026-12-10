@@ -6973,15 +6973,10 @@ function checkboxGroup(opts){
 function renderFichaClassificacaoFields(){
   const nonAccident = formData.naoConfiguraAcidenteTrabalho === true;
   const isDuplicate = formData.duplicidade === true;
-  const candidates = operationalRecords()
-    .filter(record=>String(record.id) !== String(formData.id || ''))
-    .slice()
-    .sort((a,b)=>String(a.fichaNumero || '').localeCompare(String(b.fichaNumero || ''), 'pt-BR', {numeric:true}));
   const currentDuplicateId = String(formData.duplicidadeFichaId || '');
-  const options = candidates.map(record=>{
-    const label = `${fichaLabel(record)} — ${record.patientName || '(sem nome)'} · ${AGRAVOS[record.agravoType]?.label || ''}`;
-    return `<option value="${esc(record.id)}" ${currentDuplicateId===String(record.id)?'selected':''}>${esc(label)}</option>`;
-  }).join('');
+  const candidates = operationalRecords().filter(record=>String(record.id) !== String(formData.id || ''));
+  const selectedRecord = candidates.find(record=>String(record.id) === currentDuplicateId) || null;
+  const searchValue = selectedRecord ? duplicateFichaOptionLabel(selectedRecord) : String(formData.duplicidadeFichaBusca || '');
   return `<div class="form-section">
     <div class="sec-title">Classificação da Ficha</div>
     <div class="field-grid">
@@ -6989,19 +6984,50 @@ function renderFichaClassificacaoFields(){
       <div class="field span2 outcome-flag-field"><label><input type="checkbox" data-outcome-flag="duplicidade" ${isDuplicate?'checked':''} onchange="handleFichaClassificacaoChange()"> Ficha com duplicidade</label><span class="hint">Marque para vincular esta ficha ao registro correspondente.</span></div>
       <div class="field span2" ${isDuplicate?'':'style="display:none"'}>
         <label>Ficha correspondente à duplicidade <span class="req">*</span></label>
-        <select data-k="duplicidadeFichaId" ${isDuplicate?'required':'disabled'}>
-          <option value="">${candidates.length?'Selecione a ficha correspondente...':'Não há outra ficha cadastrada para vincular'}</option>
-          ${options}
-        </select>
-        <span class="hint">A lista exclui esta ficha e inclui os registros disponíveis no sistema.</span>
+        <input id="duplicidadeFichaBusca" type="text" value="${esc(searchValue)}" placeholder="Digite o número da ficha ou o nome do paciente" autocomplete="off" ${isDuplicate?'':'disabled'}>
+        <div id="duplicidadeResultados" class="duplicate-ficha-results" role="listbox" aria-label="Resultados da busca de fichas"></div>
+        <span class="hint" id="duplicateFichaSelectedHint">${selectedRecord?`Ficha selecionada: ${esc(duplicateFichaOptionLabel(selectedRecord))}`:candidates.length?'Digite o número ou nome e selecione a ficha correspondente na lista.':'Não há outra ficha cadastrada para vincular.'}</span>
       </div>
     </div>
   </div>`;
 }
 function handleFichaClassificacaoChange(){
   syncFormFromDOM();
-  if(!formData.duplicidade) formData.duplicidadeFichaId = '';
+  if(!formData.duplicidade){
+    formData.duplicidadeFichaId = '';
+    formData.duplicidadeFichaBusca = '';
+  }
   render();
+}
+function duplicateFichaOptionLabel(record){
+  return `${fichaLabel(record)} — ${record.patientName || '(sem nome)'} · ${AGRAVOS[record.agravoType]?.label || ''}`;
+}
+function duplicateFichaSearchRecords(query, sourceRecords, currentRecordId){
+  const term = normalizeSearchText(String(query || '').trim());
+  if(!term) return [];
+  return sourceRecords.filter(record=>String(record.id) !== String(currentRecordId || '') &&
+    [record.fichaNumero, fichaLabel(record), record.patientName].some(value=>normalizeSearchText(String(value || '')).includes(term)))
+    .slice(0,20);
+}
+function renderDuplicateFichaSearchResults(query){
+  const list = document.getElementById('duplicidadeResultados');
+  if(!list) return;
+  const term = String(query || '').trim();
+  if(!term){ list.innerHTML = ''; return; }
+  const matches = duplicateFichaSearchRecords(term, operationalRecords(), formData.id);
+  list.innerHTML = matches.length ? matches.map(record=>`<button type="button" class="duplicate-ficha-result" role="option" data-duplicate-record-id="${esc(record.id)}"><strong>${esc(fichaLabel(record))}</strong><span>${esc(record.patientName || '(sem nome)')}</span><small>${esc(AGRAVOS[record.agravoType]?.label || '')}</small></button>`).join('') : '<div class="duplicate-ficha-empty">Nenhuma ficha encontrada. Tente outro número ou nome.</div>';
+}
+function selectDuplicateFicha(recordId){
+  const record = operationalRecords().find(item=>String(item.id) === String(recordId) && String(item.id) !== String(formData.id || ''));
+  if(!record) return;
+  formData.duplicidadeFichaId = String(record.id);
+  formData.duplicidadeFichaBusca = duplicateFichaOptionLabel(record);
+  const input = document.getElementById('duplicidadeFichaBusca');
+  if(input) input.value = formData.duplicidadeFichaBusca;
+  const results = document.getElementById('duplicidadeResultados');
+  if(results) results.innerHTML = '';
+  const hint = document.getElementById('duplicateFichaSelectedHint');
+  if(hint) hint.textContent = `Ficha selecionada: ${formData.duplicidadeFichaBusca}`;
 }
 function fichaClassificacaoValidationError(record, candidateRecords){
   if(record?.duplicidade !== true) return '';
@@ -7398,6 +7424,8 @@ function syncFormFromDOM(){
   document.querySelectorAll('#mainForm [data-outcome-flag]').forEach(el=>{
     formData[el.dataset.outcomeFlag] = el.checked;
   });
+  const duplicateSearchInput = document.getElementById('duplicidadeFichaBusca');
+  if(duplicateSearchInput) formData.duplicidadeFichaBusca = duplicateSearchInput.value;
   if(formData.unidadeSaude === 'OUTRO') formData.unidadeSaude = String(formData.unidadeSaudeOutro || '').trim();
   const groups = {};
   document.querySelectorAll('#mainForm [data-ck]').forEach(el=>{
@@ -7499,6 +7527,14 @@ function bindFormEvents(){
     refreshDuplicateValidation();
   };
   form.addEventListener('input', e=>{
+    if(e.target.id === 'duplicidadeFichaBusca'){
+      formData.duplicidadeFichaBusca = e.target.value;
+      formData.duplicidadeFichaId = '';
+      const hint = document.getElementById('duplicateFichaSelectedHint');
+      if(hint) hint.textContent = 'Selecione uma ficha nos resultados para confirmar o vínculo.';
+      renderDuplicateFichaSearchResults(e.target.value);
+      return;
+    }
     handleDuplicateFieldChange(e);
     if(e.target.dataset.k === 'dataNascimento'){
       formData.dataNascimento = e.target.value;
@@ -7530,6 +7566,12 @@ function bindFormEvents(){
   });
   form.addEventListener('change', e=>{
     handleDuplicateFieldChange(e);
+  });
+  form.addEventListener('click', e=>{
+    const option = e.target.closest('[data-duplicate-record-id]');
+    if(!option) return;
+    e.preventDefault();
+    selectDuplicateFicha(option.dataset.duplicateRecordId);
   });
   const pdfInput = document.getElementById('pdfFichaInput');
   if(pdfInput) pdfInput.addEventListener('change', ()=>handlePdfInput(pdfInput));

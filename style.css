@@ -131,6 +131,13 @@ tr:hover td{background:var(--surface-2);}
 .ac-item{padding:8px 10px;font-size:12.8px;cursor:pointer;border-bottom:1px solid var(--surface-2);}
 .ac-item:hover{background:var(--surface-2);}
 .ac-item b{color:var(--primary);font-family:var(--font-mono);}
+.duplicate-ficha-results{display:grid;gap:5px;max-height:230px;overflow-y:auto;margin-top:3px;}
+.duplicate-ficha-result{display:grid;grid-template-columns:minmax(48px,auto) 1fr;gap:2px 9px;width:100%;padding:9px 10px;text-align:left;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);cursor:pointer;}
+.duplicate-ficha-result:hover{border-color:var(--primary);background:var(--surface-2);}
+.duplicate-ficha-result strong{color:var(--primary);font-family:var(--font-mono);font-size:12px;}
+.duplicate-ficha-result span{font-size:12.5px;font-weight:600;}
+.duplicate-ficha-result small{grid-column:2;color:var(--text-muted);font-size:10.5px;}
+.duplicate-ficha-empty{padding:9px 10px;border:1px solid var(--border);border-radius:7px;background:var(--surface-2);color:var(--text-muted);font-size:12px;}
 .form-actions{position:sticky;bottom:0;background:var(--surface);border-top:1px solid var(--border);padding:14px 20px;display:flex;justify-content:space-between;border-radius:0 0 var(--radius) var(--radius);margin:0 -20px -18px;}
 .empty-state{text-align:center;padding:60px 20px;color:var(--text-muted);}
 .empty-state svg{width:44px;height:44px;color:var(--border);margin-bottom:10px;}
