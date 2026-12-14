@@ -4354,6 +4354,7 @@ function applyDashFilters(list, filterState=dashFilters){
 function getAnalyticsSelection(filter){
   if(filter && filter.startsWith('unit:')) return {kind:'unit', value:decodeURIComponent(filter.slice(5))};
   if(filter && filter.startsWith('month:')) return {kind:'month', value:filter.slice(6)};
+  if(filter && filter.startsWith('investigation:')) return {kind:'investigation', value:filter.slice(14)};
   return {kind:filter, value:null};
 }
 function setAnalyticsCardFilter(filter){
@@ -4368,7 +4369,41 @@ function setAnalyticsMonthFilter(month){
   setAnalyticsCardFilter(`month:${month}`);
 }
 
-function renderAnalyticsSelection(list, filter){
+function analyticsInvestigationEntries(list, statusKey){
+  const clinicalByNumber = new Map(list.map(record=>[normalizeControleFicha(record.fichaNumero), record]).filter(([number])=>number));
+  const hasExtraFilters = Object.entries(dashFilters).some(([key,value])=>key !== 'ano' && Boolean(value));
+  const entries = [];
+  const addControl = (control)=>{
+    const number = normalizeControleFicha(control.numeroFicha);
+    const linked = number ? clinicalByNumber.get(number) : null;
+    if(hasExtraFilters && !linked) return;
+    entries.push({record:linked, control});
+  };
+  if(statusKey === 'received') operationalControleFichas().filter(item=>item.status === 'departamento_visat').forEach(addControl);
+  if(statusKey === 'investigating') operationalControleFichas().filter(item=>item.status === 'com_enfermeiro' && ['Julio Cesar','Luciane Manhães'].includes(item.enfermeiroResponsavel)).forEach(addControl);
+  if(statusKey === 'finalized') operationalControleFichas().filter(item=>item.status === 'devolvida').forEach(addControl);
+  const existingNumbers = new Set(entries.map(entry=>normalizeControleFicha(entry.record?.fichaNumero || entry.control?.numeroFicha)).filter(Boolean));
+  if(statusKey === 'typing') return digitacaoRecords().filter(record=>list.includes(record)).map(record=>({record,control:findControleFichaByNumero(record.fichaNumero)}));
+  if(statusKey === 'finalized') list.filter(record=>record.status === 'finalizado').forEach(record=>{
+    const number = normalizeControleFicha(record.fichaNumero);
+    if(!number || !existingNumbers.has(number)) entries.push({record,control:findControleFichaByNumero(number)});
+  });
+  return entries.sort((a,b)=>String(a.record?.fichaNumero || a.control?.numeroFicha || '').localeCompare(String(b.record?.fichaNumero || b.control?.numeroFicha || ''),'pt-BR',{numeric:true}));
+}
+
+function renderAnalyticsInvestigationList(entries){
+  if(!entries.length) return '<div class="empty-mini">Nenhuma ficha encontrada nesta classificação.</div>';
+  return `<div class="selection-list">${entries.map(({record,control})=>{
+    const number = record?.fichaNumero || control?.numeroFicha || 'S/N';
+    const name = record?.patientName || controleFichaPatientName(control) || 'Nome não informado';
+    const agravo = record ? (AGRAVOS[record.agravoType]?.label || '') : 'Ficha recebida — ainda sem ficha clínica';
+    const location = control ? controleFichaDistributionLabel(control) : recordLocation(record);
+    const click = record?.id ? ` onclick="goTo('form','${esc(record.id)}')"` : '';
+    return `<div class="selection-item"${click}><div class="selection-item-main"><span class="selection-ficha">Nº da Ficha ${esc(number)}</span><b>${esc(name)}</b><span class="selection-agravo">${esc(agravo)}</span><span class="selection-agravo">Local: ${esc(location || 'Não informado')}</span></div><div class="selection-item-meta"><span>${record?.id ? 'Abrir ficha →' : 'Somente no Controle de Fichas'}</span></div></div>`;
+  }).join('')}</div>`;
+}
+
+function renderAnalyticsSelection(list, filter, sourceList=list){
   if(!filter || !list) return '';
   const selection = getAnalyticsSelection(filter);
   const title = selection.kind === 'all'
@@ -4379,7 +4414,16 @@ function renderAnalyticsSelection(list, filter){
         ? `Fichas — ${selection.value}`
         : selection.kind === 'month'
           ? `Fichas — ${MESES[Number(selection.value)-1] || 'Mês selecionado'}`
+          : selection.kind === 'investigation'
+            ? ({received:'Recebidos da epidemio',investigating:'Em Investigação',typing:'Aguardando digitação',finalized:'Finalizado'}[selection.value] || 'Status da investigação')
           : (AGRAVOS[selection.kind]?.label || 'Fichas selecionadas');
+  if(selection.kind === 'investigation'){
+    const entries = analyticsInvestigationEntries(sourceList, selection.value);
+    return `<aside class="analytics-unit-drawer" aria-label="${esc(title)}">
+      <div class="analytics-unit-drawer-header"><div><strong>${esc(title)}</strong><span>${entries.length} ficha(s) encontrada(s)</span></div><button type="button" class="btn btn-ghost btn-sm" onclick="setAnalyticsCardFilter(null)">Fechar</button></div>
+      <div class="analytics-unit-drawer-body">${renderAnalyticsInvestigationList(entries)}</div>
+    </aside>`;
+  }
   if(selection.kind === 'unit'){
     return `<aside class="analytics-unit-drawer" aria-label="Fichas da unidade ${esc(selection.value)}">
       <div class="analytics-unit-drawer-header"><div><strong>${esc(selection.value)}</strong><span>${list.length} ficha(s) encontrada(s)</span></div><button type="button" class="btn btn-ghost btn-sm" onclick="setAnalyticsCardFilter(null)">Fechar</button></div>
@@ -4474,6 +4518,8 @@ function renderAnalytics(forcedYear=''){
         ? filtered.filter(r=>normalizeUnidadeSaude(r.unidadeSaude) === selection.value)
         : selection.kind === 'month'
           ? filtered.filter(r=>(r.dataNotificacao || '').slice(5,7) === selection.value)
+          : selection.kind === 'investigation'
+            ? analyticsInvestigationEntries(filtered, selection.value).map(entry=>entry.record).filter(Boolean)
           : selection.kind
             ? filtered.filter(r=>r.agravoType===selection.kind)
             : null;
@@ -4538,7 +4584,7 @@ function renderAnalytics(forcedYear=''){
       </div>
       </div>
     </div>
-    ${renderAnalyticsSelection(analyticsSelected, analyticsCardFilter)}
+    ${renderAnalyticsSelection(analyticsSelected, analyticsCardFilter, filtered)}
   `}
   <div class="bm-tooltip" id="bmTooltip"></div>
   `;
@@ -4634,16 +4680,17 @@ function renderChartGenero(list){
   </div>`;
 }
 function renderChartStatusInvestigacao(list){
-  const fin = list.filter(r=>r.status==='finalizado').length;
-  const agu = list.filter(r=>r.status==='aguardando_investigacao').length;
-  const total = list.length;
+  const statuses = [
+    ['received','Recebidos da epidemio','#2E6FB0'],
+    ['investigating','Em Investigação','#D97A2B'],
+    ['typing','Aguardando digitação','#7B4FA0'],
+    ['finalized','Finalizado','#1B8A72'],
+  ].map(([key,label,color])=>({key,label,color,value:analyticsInvestigationEntries(list,key).length}));
+  const total = statuses.reduce((sum,status)=>sum + status.value,0);
   return `<div class="chart-panel"><h3>Status de Investigação</h3>
     <div class="donut-wrap">
-      ${total? donutSVG([{value:fin,color:'#1B8A72'},{value:agu,color:'#B8791A'}],108,16) : '<div class="empty-mini">Sem dados</div>'}
-      <div class="donut-legend">
-        <div class="legend-row"><span class="sw" style="background:#1B8A72"></span><span class="lbl">Finalizado</span><span class="val">${fin} (${pct(fin,total)}%)</span></div>
-        <div class="legend-row"><span class="sw" style="background:#B8791A"></span><span class="lbl">Aguardando Investigação</span><span class="val">${agu} (${pct(agu,total)}%)</span></div>
-      </div>
+      ${total? donutSVG(statuses.map(status=>({value:status.value,color:status.color})),108,16) : '<div class="empty-mini">Sem dados</div>'}
+      <div class="donut-legend">${statuses.map(status=>`<div class="legend-row is-clickable ${analyticsCardFilter===`investigation:${status.key}`?'selected':''}" role="button" tabindex="0" title="Clique para listar as fichas" onclick="setAnalyticsCardFilter('investigation:${status.key}')"><span class="sw" style="background:${status.color}"></span><span class="lbl">${status.label}</span><span class="val">${status.value} (${pct(status.value,total)}%)</span></div>`).join('')}</div>
     </div>
   </div>`;
 }
