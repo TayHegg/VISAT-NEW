@@ -4289,6 +4289,10 @@ function applyDashFilters(list, filterState=dashFilters){
 function getAnalyticsSelection(filter){
   if(filter && filter.startsWith('unit:')) return {kind:'unit', value:decodeURIComponent(filter.slice(5))};
   if(filter && filter.startsWith('month:')) return {kind:'month', value:filter.slice(6)};
+  if(filter && filter.includes(':')){
+    const [kind,...parts] = filter.split(':');
+    return {kind, value:decodeURIComponent(parts.join(':'))};
+  }
   return {kind:filter, value:null};
 }
 function setAnalyticsCardFilter(filter){
@@ -4303,6 +4307,32 @@ function setAnalyticsMonthFilter(month){
   setAnalyticsCardFilter(`month:${month}`);
 }
 
+function setAnalyticsMetricFilter(kind, value){
+  setAnalyticsCardFilter(`${kind}:${encodeURIComponent(String(value ?? ''))}`);
+}
+
+function analyticsRecordsForSelection(list, selection){
+  if(!selection || !selection.kind) return [];
+  if(selection.kind === 'all') return list;
+  if(selection.kind === 'moto') return list.filter(isMotoAccident);
+  if(selection.kind === 'unit') return list.filter(r=>normalizeUnidadeSaude(r.unidadeSaude) === selection.value);
+  if(selection.kind === 'month') return list.filter(r=>(r.dataNotificacao || '').slice(5,7) === selection.value);
+  if(selection.kind === 'agravo') return list.filter(r=>r.agravoType === selection.value);
+  if(selection.kind === 'gender') return list.filter(r=>String(r.sexo || '') === selection.value);
+  if(selection.kind === 'status') return list.filter(r=>String(r.status || '') === selection.value);
+  if(selection.kind === 'raca') return list.filter(r=>selection.value === '__empty__' ? !r.racaCor : r.racaCor === selection.value);
+  if(selection.kind === 'escolaridade') return list.filter(r=>selection.value === '__empty__' ? !r.escolaridade : r.escolaridade === selection.value);
+  if(selection.kind === 'tipoAcidente') return list.filter(r=>r.agravoType === 'grave' && String(r.tipoAcidente || '') === selection.value);
+  if(selection.kind === 'obito') return list.filter(isObito);
+  if(selection.kind === 'body'){
+    const region = BODY_REGIONS.find(item=>item.key === selection.value);
+    return region ? list.filter(r=>Array.isArray(r.partesCorpo) && r.partesCorpo.some(part=>region.match.includes(part))) : [];
+  }
+  if(selection.kind === 'occupation') return list.filter(r=>occupationRecordIdentity(r).key === selection.value);
+  if(selection.kind === 'animal') return list.filter(r=>r.tipoFichaAnimal === selection.value);
+  return selection.kind ? list.filter(r=>r.agravoType === selection.kind) : [];
+}
+
 function renderAnalyticsSelection(list, filter){
   if(!filter || !list) return '';
   const selection = getAnalyticsSelection(filter);
@@ -4314,17 +4344,29 @@ function renderAnalyticsSelection(list, filter){
         ? `Fichas — ${selection.value}`
         : selection.kind === 'month'
           ? `Fichas — ${MESES[Number(selection.value)-1] || 'Mês selecionado'}`
-          : (AGRAVOS[selection.kind]?.label || 'Fichas selecionadas');
-  if(selection.kind === 'unit'){
-    return `<aside class="analytics-unit-drawer" aria-label="Fichas da unidade ${esc(selection.value)}">
-      <div class="analytics-unit-drawer-header"><div><strong>${esc(selection.value)}</strong><span>${list.length} ficha(s) encontrada(s)</span></div><button type="button" class="btn btn-ghost btn-sm" onclick="setAnalyticsCardFilter(null)">Fechar</button></div>
-      <div class="analytics-unit-drawer-body">${renderFichaSelectionList(list)}</div>
-    </aside>`;
-  }
-  return `<div class="panel selection-panel analytics-selection-panel">
-    <div class="selection-heading"><div><h2>${esc(title)}</h2><div class="selection-hint">Clique em uma ficha para abrir o cadastro completo.</div></div><span class="selection-count">${list.length}</span></div>
-    ${renderFichaSelectionList(list)}
-  </div>`;
+          : selection.kind === 'gender'
+            ? `Fichas — ${selection.value === 'M' ? 'Gênero masculino' : selection.value === 'F' ? 'Gênero feminino' : 'Gênero ignorado / não informado'}`
+            : selection.kind === 'status'
+              ? `Fichas — ${STATUS_OPTIONS.find(([key])=>key===selection.value)?.[1] || 'Status selecionado'}`
+              : selection.kind === 'raca'
+                ? `Fichas — ${RACA_LABELS[selection.value] || 'Raça/Cor não informada'}`
+                : selection.kind === 'escolaridade'
+                  ? `Fichas — ${ESCOLARIDADE_LABELS[selection.value] || 'Escolaridade não informada'}`
+                  : selection.kind === 'tipoAcidente'
+                    ? `Fichas — ${({'1':'Acidente típico','2':'Acidente de trajeto','9':'Tipo de acidente ignorado','': 'Tipo de acidente não informado'})[selection.value] || 'Tipo de acidente'}`
+                    : selection.kind === 'obito'
+                      ? 'Fichas com óbito registrado'
+                      : selection.kind === 'body'
+                        ? `Fichas — ${BODY_REGIONS.find(item=>item.key===selection.value)?.label || 'Parte do corpo'}`
+                        : selection.kind === 'occupation'
+                          ? `Fichas — ${selection.value.split('::').at(-1) || 'Ocupação selecionada'}`
+                          : selection.kind === 'animal'
+                            ? `Fichas — ${selection.value === 'animal_agressor' ? 'Animal agressor' : 'Animal peçonhento'}`
+      : (AGRAVOS[selection.kind]?.label || 'Fichas selecionadas');
+  return `<aside class="analytics-unit-drawer" aria-label="${esc(title)}">
+    <div class="analytics-unit-drawer-header"><div><strong>${esc(title)}</strong><span>${list.length} ficha(s) encontrada(s)</span></div><button type="button" class="btn btn-ghost btn-sm" onclick="setAnalyticsCardFilter(null)">Fechar</button></div>
+    <div class="analytics-unit-drawer-body">${renderFichaSelectionList(list)}</div>
+  </aside>`;
 }
 
 function yearFromRecord(r){
@@ -4401,17 +4443,7 @@ function renderAnalytics(forcedYear=''){
   const animalAgressorCount = filtered.filter(r=>r.tipoFichaAnimal === 'animal_agressor').length;
   const animalPeconhentoCount = filtered.filter(r=>r.tipoFichaAnimal === 'animal_peconhento').length;
   const selection = getAnalyticsSelection(analyticsCardFilter);
-  const analyticsSelected = selection.kind === 'all'
-    ? filtered
-    : selection.kind === 'moto'
-      ? filtered.filter(isMotoAccident)
-      : selection.kind === 'unit'
-        ? filtered.filter(r=>normalizeUnidadeSaude(r.unidadeSaude) === selection.value)
-        : selection.kind === 'month'
-          ? filtered.filter(r=>(r.dataNotificacao || '').slice(5,7) === selection.value)
-          : selection.kind
-            ? filtered.filter(r=>r.agravoType===selection.kind)
-            : null;
+  const analyticsSelected = analyticsCardFilter ? analyticsRecordsForSelection(filtered, selection) : null;
   const motoCount = filtered.filter(isMotoAccident).length;
   const unidades = distinctNormalizedUnits(sourceRecords);
   const municipios = distinctValues('municipioNotificacao', sourceRecords);
@@ -4448,8 +4480,8 @@ function renderAnalytics(forcedYear=''){
         <div class="ind-card ${k} is-clickable ${analyticsCardFilter===k?'selected':''}" role="button" tabindex="0" title="Clique para listar as fichas desta classificação" onclick="setAnalyticsCardFilter('${k}')"><div class="n">${byType[k]}</div><div class="l">${esc(v.label)}</div><div class="pct">${pct(byType[k],total)}% do total</div></div>
       `).join('')}
       <div class="ind-card moto is-clickable ${analyticsCardFilter==='moto'?'selected':''}" role="button" tabindex="0" title="Clique para listar os indícios de acidentes envolvendo motocicleta" onclick="setAnalyticsCardFilter('moto')"><div class="n">${motoCount}</div><div class="l">Acidentes envolvendo moto</div><div class="pct">${pct(motoCount,total)}% do total</div></div>
-      <div class="ind-card animal-agressor"><div class="n">${animalAgressorCount}</div><div class="l">Ficha de animal agressor</div><div class="pct">${pct(animalAgressorCount,total)}% do total</div></div>
-      <div class="ind-card animal-peconhento"><div class="n">${animalPeconhentoCount}</div><div class="l">Ficha de animal peçonhento</div><div class="pct">${pct(animalPeconhentoCount,total)}% do total</div></div>
+      <div class="ind-card animal-agressor is-clickable ${analyticsCardFilter==='animal:animal_agressor'?'selected':''}" role="button" tabindex="0" title="Clique para listar as fichas de animal agressor" onclick="setAnalyticsMetricFilter('animal','animal_agressor')"><div class="n">${animalAgressorCount}</div><div class="l">Ficha de animal agressor</div><div class="pct">${pct(animalAgressorCount,total)}% do total</div></div>
+      <div class="ind-card animal-peconhento is-clickable ${analyticsCardFilter==='animal:animal_peconhento'?'selected':''}" role="button" tabindex="0" title="Clique para listar as fichas de animal peçonhento" onclick="setAnalyticsMetricFilter('animal','animal_peconhento')"><div class="n">${animalPeconhentoCount}</div><div class="l">Ficha de animal peçonhento</div><div class="pct">${pct(animalPeconhentoCount,total)}% do total</div></div>
     </div>
     <div>
       <div class="charts-grid">
@@ -4564,7 +4596,7 @@ function renderChartGenero(list){
   return `<div class="chart-panel gender-panel"><h3>Gênero</h3>
     <div class="donut-wrap">
       ${total? pieSVG(segments,136) : '<div class="empty-mini">Sem dados</div>'}
-      <div class="donut-legend">${segments.map(segment=>`<div class="legend-row"><span class="sw" style="background:${segment.color}"></span><span class="lbl">${segment.label}</span><span class="val">${segment.value} (${pct(segment.value,total)}%)</span></div>`).join('')}</div>
+      <div class="donut-legend">${segments.map(segment=>`<div class="legend-row is-clickable" role="button" tabindex="0" onclick="setAnalyticsMetricFilter('gender','${segment.key}')"><span class="sw" style="background:${segment.color}"></span><span class="lbl">${segment.label}</span><span class="val">${segment.value} (${pct(segment.value,total)}%)</span></div>`).join('')}</div>
     </div>
   </div>`;
 }
@@ -4576,8 +4608,8 @@ function renderChartStatusInvestigacao(list){
     <div class="donut-wrap">
       ${total? donutSVG([{value:fin,color:'#1B8A72'},{value:agu,color:'#B8791A'}],108,16) : '<div class="empty-mini">Sem dados</div>'}
       <div class="donut-legend">
-        <div class="legend-row"><span class="sw" style="background:#1B8A72"></span><span class="lbl">Finalizado</span><span class="val">${fin} (${pct(fin,total)}%)</span></div>
-        <div class="legend-row"><span class="sw" style="background:#B8791A"></span><span class="lbl">Aguardando Investigação</span><span class="val">${agu} (${pct(agu,total)}%)</span></div>
+        <div class="legend-row is-clickable" role="button" tabindex="0" onclick="setAnalyticsMetricFilter('status','finalizado')"><span class="sw" style="background:#1B8A72"></span><span class="lbl">Finalizado</span><span class="val">${fin} (${pct(fin,total)}%)</span></div>
+        <div class="legend-row is-clickable" role="button" tabindex="0" onclick="setAnalyticsMetricFilter('status','aguardando_investigacao')"><span class="sw" style="background:#B8791A"></span><span class="lbl">Aguardando Investigação</span><span class="val">${agu} (${pct(agu,total)}%)</span></div>
       </div>
     </div>
   </div>`;
@@ -4587,11 +4619,11 @@ function renderChartRaca(list){
   let naoInformado = 0;
   list.forEach(r=>{ if(r.racaCor && counts[r.racaCor]!==undefined) counts[r.racaCor]++; else naoInformado++; });
   const total = list.length;
-  const rows = Object.entries(RACA_LABELS).map(([k,l])=>[l,counts[k]]);
-  rows.push(['Não informado', naoInformado]);
-  const max = Math.max(1, ...rows.map(r=>r[1]));
+  const rows = Object.entries(RACA_LABELS).map(([k,l])=>[k,l,counts[k]]);
+  rows.push(['__empty__','Não informado', naoInformado]);
+  const max = Math.max(1, ...rows.map(r=>r[2]));
   return `<div class="chart-panel"><h3>Raça/Cor</h3>
-    ${total? rows.map(([l,n])=>`<div class="bar-row"><div class="lbl">${esc(l)}</div><div class="track"><div class="fill" style="width:${n/max*100}%;background:var(--primary-2)"></div></div><div class="val">${n} (${pct(n,total)}%)</div></div>`).join('') : '<div class="empty-mini">Sem dados</div>'}
+    ${total? rows.map(([k,l,n])=>`<div class="bar-row is-clickable" role="button" tabindex="0" onclick="setAnalyticsMetricFilter('raca','${k || '__empty__'}')"><div class="lbl">${esc(l)}</div><div class="track"><div class="fill" style="width:${n/max*100}%;background:var(--primary-2)"></div></div><div class="val">${n} (${pct(n,total)}%)</div></div>`).join('') : '<div class="empty-mini">Sem dados</div>'}
   </div>`;
 }
 function renderChartEscolaridade(list){
@@ -4599,11 +4631,11 @@ function renderChartEscolaridade(list){
   let naoInformado = 0;
   list.forEach(r=>{ if(r.escolaridade && counts[r.escolaridade]!==undefined) counts[r.escolaridade]++; else naoInformado++; });
   const total = list.length;
-  const rows = Object.entries(ESCOLARIDADE_LABELS).filter(([k])=>counts[k]>0).map(([k,l])=>[l,counts[k]]);
-  if(naoInformado) rows.push(['Não informado', naoInformado]);
-  const max = Math.max(1, ...rows.map(r=>r[1]));
+  const rows = Object.entries(ESCOLARIDADE_LABELS).filter(([k])=>counts[k]>0).map(([k,l])=>[k,l,counts[k]]);
+  if(naoInformado) rows.push(['__empty__','Não informado', naoInformado]);
+  const max = Math.max(1, ...rows.map(r=>r[2]));
   return `<div class="chart-panel"><h3>Escolaridade</h3>
-    ${total && rows.length? rows.sort((a,b)=>b[1]-a[1]).map(([l,n])=>`<div class="bar-row"><div class="lbl" title="${esc(l)}">${esc(l)}</div><div class="track"><div class="fill" style="width:${n/max*100}%;background:var(--accent)"></div></div><div class="val">${n} (${pct(n,total)}%)</div></div>`).join('') : '<div class="empty-mini">Sem dados</div>'}
+    ${total && rows.length? rows.sort((a,b)=>b[2]-a[2]).map(([k,l,n])=>`<div class="bar-row is-clickable" role="button" tabindex="0" onclick="setAnalyticsMetricFilter('escolaridade','${k || '__empty__'}')"><div class="lbl" title="${esc(l)}">${esc(l)}</div><div class="track"><div class="fill" style="width:${n/max*100}%;background:var(--accent)"></div></div><div class="val">${n} (${pct(n,total)}%)</div></div>`).join('') : '<div class="empty-mini">Sem dados</div>'}
   </div>`;
 }
 function renderChartTipoAcidente(list){
@@ -4611,10 +4643,10 @@ function renderChartTipoAcidente(list){
   const total = graves.length;
   const counts = {'1':0,'2':0,'9':0,'':0};
   graves.forEach(r=>{ const k = r.tipoAcidente||''; counts[k] = (counts[k]||0)+1; });
-  const rows = [['Típico',counts['1']],['Trajeto',counts['2']],['Ignorado',counts['9']],['Não informado',counts['']]].filter(r=>r[1]>0);
-  const max = Math.max(1,...rows.map(r=>r[1]));
+  const rows = [['1','Típico',counts['1']],['2','Trajeto',counts['2']],['9','Ignorado',counts['9']],['','Não informado',counts['']]].filter(r=>r[2]>0);
+  const max = Math.max(1,...rows.map(r=>r[2]));
   return `<div class="chart-panel"><h3>Tipo de Acidente <span style="font-weight:400;text-transform:none;color:var(--text-muted)">(Grave)</span></h3>
-    ${total && rows.length? rows.map(([l,n])=>`<div class="bar-row"><div class="lbl">${l}</div><div class="track"><div class="fill" style="width:${n/max*100}%;background:${AGRAVO_HEX.grave}"></div></div><div class="val">${n} (${pct(n,total)}%)</div></div>`).join('') : '<div class="empty-mini">Sem registros de Acidente Grave</div>'}
+    ${total && rows.length? rows.map(([k,l,n])=>`<div class="bar-row is-clickable" role="button" tabindex="0" onclick="setAnalyticsMetricFilter('tipoAcidente','${k}')"><div class="lbl">${l}</div><div class="track"><div class="fill" style="width:${n/max*100}%;background:${AGRAVO_HEX.grave}"></div></div><div class="val">${n} (${pct(n,total)}%)</div></div>`).join('') : '<div class="empty-mini">Sem registros de Acidente Grave</div>'}
   </div>`;
 }
 function renderChartPiramide(list){
@@ -4624,7 +4656,7 @@ function renderChartPiramide(list){
   const total = list.length;
   return `<div class="chart-panel"><h3>Pirâmide por Tipo de Agravo</h3>
     <div class="pyramid">
-      ${counts.map(c=>`<div class="pyr-row" style="width:${total? (20+ (c.n/max*70)) : 20}%;background:${AGRAVO_HEX[c.k]}">${esc(AGRAVOS[c.k].label)}: ${c.n} (${pct(c.n,total)}%)</div>`).join('')}
+      ${counts.map(c=>`<div class="pyr-row is-clickable" role="button" tabindex="0" onclick="setAnalyticsMetricFilter('agravo','${c.k}')" style="width:${total? (20+ (c.n/max*70)) : 20}%;background:${AGRAVO_HEX[c.k]}">${esc(AGRAVOS[c.k].label)}: ${c.n} (${pct(c.n,total)}%)</div>`).join('')}
     </div>
   </div>`;
 }
@@ -4723,7 +4755,7 @@ function clickBmRegion(key){
   const n = lastBodyRegionData.counts[key]||0;
   const total = lastBodyRegionData.totalHits||0;
   bmSelectedRegion = bmSelectedRegion===key ? null : key;
-  render();
+  setAnalyticsMetricFilter('body', key);
   showToast(`${region.label}: ${n} ocorrência(s) — ${pct(n,total)}% das áreas informadas`);
 }
 function occupationIconSvg(label){
@@ -4818,8 +4850,8 @@ function renderChartOcupacoes(list){
     });
     const top = [...rows.values()].sort((a,b)=>b.count-a.count || a.occupation.localeCompare(b.occupation,'pt-BR') || a.cnae.localeCompare(b.cnae,'pt-BR')).slice(0,10);
     return `<div class="occupation-strip ${key}">
-      <div class="occupation-strip-head"><span class="occupation-strip-dot" style="background:${AGRAVO_HEX[key]}"></span><span>${esc(meta.label)}</span><strong>${typeRecords.length}</strong></div>
-      ${top.length ? `<div class="occupation-strip-list">${top.map(item=>`<div class="occupation-item" title="${esc(item.cnae)} — ${esc(item.occupation)} — ${item.count} ocorrência(s)">
+      <div class="occupation-strip-head is-clickable" role="button" tabindex="0" onclick="setAnalyticsMetricFilter('agravo','${key}')"><span class="occupation-strip-dot" style="background:${AGRAVO_HEX[key]}"></span><span>${esc(meta.label)}</span><strong>${typeRecords.length}</strong></div>
+      ${top.length ? `<div class="occupation-strip-list">${top.map(item=>`<div class="occupation-item is-clickable" role="button" tabindex="0" onclick="setAnalyticsMetricFilter('occupation','${encodeURIComponent(item.key)}')" title="${esc(item.cnae)} — ${esc(item.occupation)} — ${item.count} ocorrência(s)">
         <div class="occupation-circle" style="color:${AGRAVO_HEX[key]}">${occupationIconSvg(item.occupation)}</div>
         <div class="occupation-cnae">${esc(item.cnae)}</div>
         <div class="occupation-name">${esc(item.occupation)}</div>
@@ -4836,10 +4868,10 @@ function renderChartObitos(list){
   Object.keys(AGRAVOS).forEach(k=> byType[k] = obitos.filter(r=>r.agravoType===k).length);
   return `<div class="chart-panel"><h3>Quantidade de Óbitos</h3>
     <div class="obito-panel">
-      <div class="big">${total}</div>
+      <div class="big is-clickable" role="button" tabindex="0" onclick="setAnalyticsMetricFilter('obito','sim')">${total}</div>
       <div class="lbl">${total? 'ÓBITO(S) REGISTRADO(S)' : '0 ÓBITOS REGISTRADOS'}</div>
     </div>
-    ${total? `<div style="margin-top:10px">${Object.entries(AGRAVOS).map(([k,v])=> byType[k] ? `<div class="legend-row"><span class="sw" style="background:${AGRAVO_COLORS[k]}"></span><span class="lbl">${esc(v.label)}</span><span class="val">${byType[k]}</span></div>` : '').join('')}</div>` : ''}
+    ${total? `<div style="margin-top:10px">${Object.entries(AGRAVOS).map(([k,v])=> byType[k] ? `<div class="legend-row is-clickable" role="button" tabindex="0" onclick="setAnalyticsMetricFilter('obito','sim')"><span class="sw" style="background:${AGRAVO_COLORS[k]}"></span><span class="lbl">${esc(v.label)}</span><span class="val">${byType[k]}</span></div>` : '').join('')}</div>` : ''}
   </div>`;
 }
 function bindAnalyticsEvents(){
