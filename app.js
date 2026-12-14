@@ -3150,7 +3150,7 @@ function imprimirMapaProducao(owner=''){
 /* ============================= CONTROLE DE FICHAS ============================= */
 const CONTROLE_FICHA_STATUS = {
   departamento_visat: {label:'Departamento VISAT'},
-  com_enfermeiro: {label:'Com enfermeiro'},
+  com_enfermeiro: {label:'Em Investigação'},
   devolvida: {label:'Finalizada — Epidemiologia'},
 };
 const CONTROLE_FICHA_NURSES = ['Julio Cesar','Luciane Manhães','Neves Cunha'];
