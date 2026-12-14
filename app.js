@@ -3379,6 +3379,17 @@ function renderControleFichas(){
         <div class="controle-pesquisa-field"><div class="field"><label for="controleBuscaNome">Consulta por Nome do Paciente</label><input type="text" id="controleBuscaNome" value="${esc(controleBuscaNome)}" placeholder="Digite o nome do paciente" autocomplete="off"></div><button type="button" class="btn btn-primary btn-sm" onclick="confirmarControleBusca('nome')">Pesquisar</button></div>
       </div>
     </div>
+    <div class="panel controle-recebidas-panel">
+      <div class="controle-heading">
+        <div><h2>Fichas Recebidas da Epidemio</h2><div class="hint">Registre somente os números das fichas que chegaram da Epidemiologia. Elas entrarão no Departamento VISAT para investigação.</div></div>
+        <span class="controle-distribuicao-mark">Entrada em lote</span>
+      </div>
+      <form class="controle-distribuicao-form" id="controleRecebidasForm" onsubmit="submitControleRecebidas(event)">
+        <div class="field controle-distribuicao-numeros"><label for="controleRecebidasNumeros">Números das fichas <span class="req">*</span></label><textarea id="controleRecebidasNumeros" name="numeros" rows="2" placeholder="Ex.: 447, 448, 449 ou um número por linha" inputmode="numeric" required></textarea><div class="hint">Separe por vírgula, ponto e vírgula ou quebra de linha. Nenhuma ficha clínica será criada.</div></div>
+        <div class="field"><label for="controleRecebidasData">Data de recebimento <span class="req">*</span></label><input id="controleRecebidasData" name="dataRecebimento" type="date" value="${todayISO()}" required></div>
+        <div class="controle-distribuicao-submit"><button class="btn btn-primary" type="submit">Registrar recebimento</button></div>
+      </form>
+    </div>
     ${renderControleConsultaDetalhe(numeroQuery,nomeQuery)}
     ${renderControlePrazoAlert()}
     <div class="panel controle-distribuicao-panel">
@@ -3443,31 +3454,17 @@ async function submitControleDistribuicao(event){
       continue;
     }
     const now = new Date().toISOString();
-    if(!linked){
-      const createdRecord = {
-        id:uid(),
-        fichaNumero:modo === 'numero' ? numero : '',
-        patientName:modo === 'nome' ? String(value).trim() : '',
-        agravoType:'grave',
-        status:'aguardando_digitacao',
-        localizacao:destino,
-        distribuidoPara:destino,
-        anoReferencia:OPERATIONAL_YEAR,
-        dataLancamento:dataDistribuicao,
-        createdAt:now,
-      };
-      if(!await upsertRecordRemote(createdRecord)){
+    if(!linked && modo === 'nome'){
+      rejected.push(`${value} (não existe ficha clínica correspondente)`);
+      continue;
+    }
+    if(linked){
+      linked.localizacao = destino;
+      linked.distribuidoPara = destino;
+      if(!await upsertRecordRemote(linked)){
         failed.push(modo === 'nome' ? value : numero);
         continue;
       }
-      records.push(createdRecord);
-      linked = createdRecord;
-    }
-    linked.localizacao = destino;
-    linked.distribuidoPara = destino;
-    if(!await upsertRecordRemote(linked)){
-      failed.push(modo === 'nome' ? value : numero);
-      continue;
     }
     const next = isNew ? {
       id:`cf-${Date.now().toString(36)}${Math.random().toString(36).slice(2,7)}`,
@@ -3519,6 +3516,50 @@ async function submitControleDistribuicao(event){
     showToast(`${saved.length} ficha(s) distribuída(s) para ${destino}.`);
   }
   if(destino === 'Epidemiologia' && saved.length) showEpidemiologiaPdfOffer(saved, dataDistribuicao);
+}
+async function submitControleRecebidas(event){
+  event.preventDefault();
+  const form = event.currentTarget;
+  const rawValues = String(form.elements.numeros?.value || '');
+  const values = [...new Set(rawValues.split(/[,;\n]+/).map(value=>normalizeControleFicha(value)).filter(Boolean))];
+  const dataRecebimento = String(form.elements.dataRecebimento?.value || todayISO());
+  if(!values.length){ showToast('Informe pelo menos um número de ficha.'); return; }
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(dataRecebimento)){ showToast('Informe uma data de recebimento válida.'); return; }
+  const saved = [];
+  const duplicate = [];
+  const failed = [];
+  for(const numero of values){
+    const current = findControleFichaByNumero(numero);
+    if(current){ duplicate.push(numero); continue; }
+    const now = new Date().toISOString();
+    const next = {
+      id:`cf-${Date.now().toString(36)}${Math.random().toString(36).slice(2,7)}`,
+      controleFicha:true,
+      anoReferencia:OPERATIONAL_YEAR,
+      numeroFicha:numero,
+      status:'departamento_visat',
+      enfermeiroResponsavel:'',
+      dataRecebimentoEpidemio:dataRecebimento,
+      dataAtribuicaoEnfermeiro:'',
+      dataDevolucaoEpidemio:'',
+      dataStatusAtual:dataRecebimento,
+      distribuidoPara:'Departamento VISAT',
+      observacoes:'Recebida da Epidemiologia',
+      historico:[{tipo:'recebimento_epidemio',statusAnterior:null,statusNovo:'departamento_visat',distribuidoPara:'Departamento VISAT',dataRecebimento,dataMudanca:now,observacoes:'Ficha recebida da Epidemiologia'}],
+      createdAt:now,
+    };
+    if(await upsertControleFichaRemote(next)){
+      controleFichas.push(next);
+      saved.push(numero);
+    }else failed.push(numero);
+  }
+  form.reset();
+  const messages = [];
+  if(saved.length) messages.push(`${saved.length} ficha(s) recebida(s) e registrada(s) no Departamento VISAT`);
+  if(duplicate.length) messages.push(`já registradas: ${duplicate.join(', ')}`);
+  if(failed.length) messages.push(`falha ao salvar: ${failed.join(', ')}`);
+  render();
+  showToast(messages.join('; ') || 'Nenhuma ficha foi registrada.');
 }
 function controleFichaAgravoSigla(record){
   return record?.agravoType === 'mental' ? 'ATMRT' : record?.agravoType === 'biologico' ? 'ATMB' : record?.agravoType === 'lerdort' ? 'LER.DORT' : 'AT';
@@ -6982,12 +7023,14 @@ async function openPdfForRecord(id){
 }
 
 function checkboxGroup(opts){
-  const {num, label, key, options} = opts;
+  const {num, label, key, options, extraKey='', extraLabel='Outro'} = opts;
   const val = Array.isArray(formData[key]) ? formData[key] : [];
+  const extraValue = extraKey ? (formData[extraKey] ?? '') : '';
   return `<div class="field full">
     <label>${num?`<span class="num">${num}.</span>`:''}${esc(label)}</label>
     <div class="checkbox-list" style="flex-direction:row;flex-wrap:wrap;gap:14px">
       ${options.map(o=>`<label><input type="checkbox" data-ck="${key}" value="${o}" ${val.includes(o)?'checked':''}> ${esc(o)}</label>`).join('')}
+      ${extraKey?`<label><span>${esc(extraLabel)}</span><input type="text" data-k="${extraKey}" value="${esc(extraValue)}"></label>`:''}
     </div>
   </div>`;
 }
@@ -7382,8 +7425,7 @@ function renderPage2Biologico(){
       <div class="sec-title">Acidente com Exposição a Material Biológico</div>
       <div class="field-grid">
         ${field({num:'', label:'Data do Acidente', key:'dataAcidenteBio', type:'date', required:true})}
-        ${checkboxGroup({num:46, label:'Tipo de Exposição', key:'tipoExposicao', options:['Percutânea','Mucosa (oral/ocular)','Pele íntegra','Pele não íntegra','Outros']})}
-        ${field({num:'', label:'Outro Tipo de Exposição', key:'tipoExposicaoOutro'})}
+        ${checkboxGroup({num:46, label:'Tipo de Exposição', key:'tipoExposicao', options:['Percutânea','Mucosa (oral/ocular)','Pele íntegra','Pele não íntegra','Outros'], extraKey:'tipoExposicaoOutro', extraLabel:'Outro Tipo de Exposição'})}
         ${field({num:47, label:'Material Orgânico', key:'materialOrganico', type:'select', required:true, options:[['1','Sangue'],['2','Líquor'],['3','Líquido pleural'],['4','Líquido ascítico'],['5','Líquido amniótico'],['6','Fluido com sangue'],['7','Soro/plasma'],['8','Outros'],['9','Ignorado']]})}
         ${field({num:'', label:'Outro Material Orgânico', key:'materialOrganicoOutro'})}
         ${field({num:48, label:'Circunstância do Acidente', key:'circunstanciaAcidente', type:'select', span:'span2', options:[
@@ -7392,9 +7434,8 @@ function renderPage2Biologico(){
           ['07','Descarte inadequado de material perfurocortante em bancada, cama, chão etc.'],['08','Descarte inadequado de material perfurocortante em saco de lixo'],
           ['09','Lavanderia'],['10','Lavagem de material'],['11','Manipulação de caixa com material perfurocortante'],['12','Procedimento cirúrgico'],
           ['13','Procedimento odontológico'],['14','Procedimento laboratorial'],['15','Dextro'],['16','Reencape'],['98','Outros'],['99','Ignorado']]})}
-        ${field({num:49, label:'Agente', key:'agenteBiologico', type:'select', options:[['1','Agulha com lúmen (luz)'],['2','Agulha sem lúmen/maciça'],['3','Intracath'],['4','Vidros'],['5','Lâmina/lanceta (qualquer tipo)'],['6','Outros'],['9','Ignorado']]})}
-        ${checkboxGroup({num:50, label:'Uso de EPI (aceita mais de uma opção)', key:'usoEPI', options:['LUVA','Avental','Óculos','Máscara','Proteção facial','Bota']})}
-        ${field({num:'', label:'Outro EPI', key:'usoEPIOutro'})}
+        ${field({num:49, label:'Agente', key:'agenteBiologico', type:'select', span:'full', options:[['1','Agulha com lúmen (luz)'],['2','Agulha sem lúmen/maciça'],['3','Intracath'],['4','Vidros'],['5','Lâmina/lanceta (qualquer tipo)'],['6','Outros'],['9','Ignorado']]})}
+        ${checkboxGroup({num:50, label:'Uso de EPI (aceita mais de uma opção)', key:'usoEPI', options:['LUVA','Avental','Óculos','Máscara','Proteção facial','Bota'], extraKey:'usoEPIOutro', extraLabel:'Outro EPI'})}
         ${field({num:51, label:'Situação Vacinal do Acidentado em Relação à Hepatite B (3 doses)', key:'situacaoVacinalHepB', type:'select', span:'span2', options:[['1','Vacinado'],['2','Não vacinado'],['9','Ignorado']]})}
       </div>
     </div>
