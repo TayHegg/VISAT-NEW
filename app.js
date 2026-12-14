@@ -4353,6 +4353,10 @@ function applyDashFilters(list, filterState=dashFilters){
 
 function getAnalyticsSelection(filter){
   if(filter && filter.startsWith('unit:')) return {kind:'unit', value:decodeURIComponent(filter.slice(5))};
+  if(filter && filter.startsWith('monthAgg:')){
+    const [month, agravo] = filter.slice(9).split(':');
+    return {kind:'monthAgg', month, agravo};
+  }
   if(filter && filter.startsWith('month:')) return {kind:'month', value:filter.slice(6)};
   if(filter && filter.startsWith('investigation:')) return {kind:'investigation', value:filter.slice(14)};
   if(filter && filter.includes(':')){
@@ -4373,6 +4377,10 @@ function setAnalyticsMonthFilter(month){
   setAnalyticsCardFilter(`month:${month}`);
 }
 
+function setAnalyticsMonthAgravoFilter(month, agravo){
+  setAnalyticsCardFilter(`monthAgg:${month}:${agravo}`);
+}
+
 function setAnalyticsMetricFilter(kind, value){
   setAnalyticsCardFilter(`${kind}:${encodeURIComponent(String(value ?? ''))}`);
 }
@@ -4383,6 +4391,7 @@ function analyticsRecordsForSelection(list, selection){
   if(selection.kind === 'moto') return list.filter(isMotoAccident);
   if(selection.kind === 'unit') return list.filter(r=>normalizeUnidadeSaude(r.unidadeSaude) === selection.value);
   if(selection.kind === 'month') return list.filter(r=>(r.dataNotificacao || '').slice(5,7) === selection.value);
+  if(selection.kind === 'monthAgg') return list.filter(r=>(r.dataNotificacao || '').slice(5,7) === selection.month && r.agravoType === selection.agravo);
   if(selection.kind === 'investigation') return analyticsInvestigationEntries(list, selection.value).map(entry=>entry.record).filter(Boolean);
   if(selection.kind === 'agravo') return list.filter(r=>r.agravoType === selection.value);
   if(selection.kind === 'gender') return list.filter(r=>String(r.sexo || '') === selection.value);
@@ -4441,9 +4450,11 @@ function renderAnalyticsSelection(list, filter, sourceList=list){
     ? 'Todas as fichas filtradas'
     : selection.kind === 'moto'
       ? 'Fichas com indício de acidente envolvendo motocicleta'
-      : selection.kind === 'unit'
-        ? `Fichas — ${selection.value}`
-        : selection.kind === 'month'
+          : selection.kind === 'unit'
+            ? `Fichas — ${selection.value}`
+            : selection.kind === 'monthAgg'
+              ? `Fichas — ${MESES[Number(selection.month)-1] || 'Mês selecionado'} — ${AGRAVOS[selection.agravo]?.label || 'Agravo selecionado'}`
+          : selection.kind === 'month'
           ? `Fichas — ${MESES[Number(selection.value)-1] || 'Mês selecionado'}`
           : selection.kind === 'investigation'
             ? ({received:'Recebidos da epidemio',investigating:'Em Investigação',typing:'Aguardando digitação',finalized:'Finalizado'}[selection.value] || 'Status da investigação')
@@ -4646,27 +4657,20 @@ function renderChartMensal(list){
   const xFor = i => padL+i*stepX;
   const toY = v => padT + (H-padT-padB) * (1 - v/maxVal);
   const pathFor = arr => arr.map((v,i)=> `${i===0?'M':'L'} ${xFor(i).toFixed(1)} ${toY(v).toFixed(1)}`).join(' ');
-  const monthHitWidth = Math.min(stepX, 72);
-  const monthHitAreas = months.map((month,i)=>{
-    const monthValue = String(i+1).padStart(2,'0');
-    const x = Math.max(0, xFor(i) - monthHitWidth/2);
-    return `<g class="monthly-hit-area" role="button" tabindex="0" aria-label="Abrir fichas de ${month}" onclick="setAnalyticsMonthFilter('${monthValue}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setAnalyticsMonthFilter('${monthValue}')}" style="cursor:pointer"><rect x="${x.toFixed(1)}" y="${padT}" width="${monthHitWidth.toFixed(1)}" height="${(H-padT-padB).toFixed(1)}" fill="#FFFFFF" fill-opacity="0.001" pointer-events="all"/><title>Clique para abrir as fichas de ${month}</title></g>`;
-  }).join('');
   const seriesSvg = Object.entries(seriesData).map(([k,arr])=>{
-    const points = arr.map((v,i)=> v ? `<circle class="monthly-point is-clickable" cx="${xFor(i).toFixed(1)}" cy="${toY(v).toFixed(1)}" r="5" fill="${AGRAVO_HEX[k]}" role="button" tabindex="0" aria-label="${v} ocorrência(s) em ${months[i]}" onclick="setAnalyticsMonthFilter('${String(i+1).padStart(2,'0')}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setAnalyticsMonthFilter('${String(i+1).padStart(2,'0')}')}"/><text class="monthly-point-value is-clickable" x="${xFor(i).toFixed(1)}" y="${(toY(v)-8).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="700" fill="${AGRAVO_HEX[k]}" role="button" tabindex="0" aria-label="${v} ocorrência(s) em ${months[i]}" onclick="setAnalyticsMonthFilter('${String(i+1).padStart(2,'0')}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setAnalyticsMonthFilter('${String(i+1).padStart(2,'0')}')}">${v}</text>` : '').join('');
+    const points = arr.map((v,i)=> v ? `<circle class="monthly-point is-clickable" cx="${xFor(i).toFixed(1)}" cy="${toY(v).toFixed(1)}" r="5" fill="${AGRAVO_HEX[k]}" role="button" tabindex="0" aria-label="${v} ocorrência(s) de ${AGRAVOS[k].label} em ${months[i]}" onclick="setAnalyticsMonthAgravoFilter('${String(i+1).padStart(2,'0')}','${k}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setAnalyticsMonthAgravoFilter('${String(i+1).padStart(2,'0')}','${k}')}"/><text class="monthly-point-value is-clickable" x="${xFor(i).toFixed(1)}" y="${(toY(v)-8).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="700" fill="${AGRAVO_HEX[k]}" role="button" tabindex="0" aria-label="${v} ocorrência(s) de ${AGRAVOS[k].label} em ${months[i]}" onclick="setAnalyticsMonthAgravoFilter('${String(i+1).padStart(2,'0')}','${k}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setAnalyticsMonthAgravoFilter('${String(i+1).padStart(2,'0')}','${k}')}">${v}</text>` : '').join('');
     return `<path d="${pathFor(arr)}" fill="none" stroke="${AGRAVO_HEX[k]}" stroke-width="2.2"/>${points}`;
   }).join('');
   return `<div class="chart-panel wide wide-monthly"><h3>Quantidade de Acidentes por Mês</h3>
     <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:230px" role="img" aria-label="Quantidade de acidentes por mês pela data de notificação">
       <line x1="${padL}" y1="${H-padB}" x2="${W-padR}" y2="${H-padB}" stroke="#DCE3E6"/>
-      ${monthHitAreas}
       ${seriesSvg}
       ${months.map((m,i)=>`<text class="monthly-label" x="${xFor(i).toFixed(1)}" y="${H-10}" text-anchor="middle" font-size="11" font-weight="600" fill="#64747A">${m}</text>`).join('')}
     </svg>
     <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:2px">
       ${Object.entries(AGRAVOS).map(([k,v])=>`<div class="legend-row" style="margin-bottom:0"><span class="sw" style="background:${AGRAVO_COLORS[k]}"></span><span class="lbl">${esc(v.label)}</span></div>`).join('')}
     </div>
-    <div class="monthly-click-hint">Clique em um número, bolinha ou área do mês para abrir as fichas correspondentes.</div>
+    <div class="monthly-click-hint">Clique na bolinha ou no número de cada agravo para abrir as fichas daquele agravo no mês.</div>
   </div>`;
 }
 
